@@ -1,0 +1,21 @@
+name: dropvault
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: dropvault
+      POSTGRES_PASSWORD: dropvault
+      POSTGRES_DB: dropvault
+    ports:
+      - "55432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dropvault -d dropvault"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db-data:

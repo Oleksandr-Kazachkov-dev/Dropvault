@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.DS_Store
+
+# generated Prisma client
+apps/api/src/generated/
+
+# local planning state of the AI workflow tool
+docs/plans/
