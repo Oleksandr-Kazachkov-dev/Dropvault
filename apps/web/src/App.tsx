@@ -17,6 +17,7 @@ export function App() {
           <NavLink to="/" end>
             Drops
           </NavLink>
+          {player && <NavLink to="/purchases">My purchases</NavLink>}
         </nav>
         <div className="session">
           {!isLoading &&

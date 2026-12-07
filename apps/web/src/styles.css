@@ -367,6 +367,109 @@ label select {
   gap: 1rem;
 }
 
+/* Reservation, checkout and purchases */
+
+.timer {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  color: var(--muted);
+}
+
+.timer .countdown {
+  color: var(--accent);
+  font-size: clamp(2.5rem, 14vw, 4rem);
+  font-weight: 700;
+}
+
+.notice {
+  margin: 1.5rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.notice.is-good {
+  border-color: var(--live);
+  color: var(--live);
+}
+
+.notice.is-bad {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 0.75rem 0.75rem 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+thead th {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.badge.is-good {
+  border-color: var(--live);
+  color: var(--live);
+}
+
+.badge.is-bad {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.badge.is-open {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+td .badge + a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-left: 0.75rem;
+}
+
 @media (min-width: 40rem) {
   .filters {
     grid-template-columns: repeat(4, 1fr);

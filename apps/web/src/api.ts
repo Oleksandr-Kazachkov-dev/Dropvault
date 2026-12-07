@@ -32,6 +32,34 @@ export interface Reservation {
   expiresAt: string;
 }
 
+export interface ReservationDetails {
+  reservation: Reservation;
+  offer: { id: number; name: string; priceCents: number };
+  order: {
+    id: string;
+    status: 'pending' | 'failed' | 'paid' | 'refund_required';
+    amountCents: number;
+  } | null;
+  serverTime: string;
+}
+
+export interface Purchase {
+  reservationId: string;
+  orderId: string | null;
+  offerName: string;
+  quantity: number;
+  amountCents: number | null;
+  createdAt: string;
+  expiresAt: string;
+  status:
+    | 'reserved'
+    | 'awaiting_payment'
+    | 'payment_failed'
+    | 'paid'
+    | 'expired'
+    | 'refund_required';
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
@@ -80,4 +108,15 @@ export const api = {
       `/offers/${offerId}/reservations`,
       post({ quantity }),
     ),
+  reservation: (id: string, signal?: AbortSignal) =>
+    request<ReservationDetails>(`/reservations/${encodeURIComponent(id)}`, {
+      signal,
+    }),
+  checkout: (reservationId: string) =>
+    request<{ payUrl: string }>(
+      `/reservations/${encodeURIComponent(reservationId)}/checkout`,
+      post(),
+    ),
+  purchases: (signal?: AbortSignal) =>
+    request<Purchase[]>('/me/purchases', { signal }),
 };
