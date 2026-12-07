@@ -11,7 +11,9 @@ purchase confirmed only by a payment-provider webhook.
 
 ## Commands
 
-- `docker compose up -d db` — Postgres on host port 55432
+- `docker compose up --build` — the whole system, web on 8080
+- `docker compose up -d db` — only Postgres, on host port 55432
+- `npm run db:migrate -w apps/api`, `npm run seed -w apps/api -- --reset`
 - `npm run dev` — api (4000), payment mock (4100), web (5173)
 - `npm run test` — unit + e2e (e2e needs the `db` service)
 - `npm run lint`, `npm run typecheck`, `npm run build`
@@ -29,6 +31,8 @@ Use Node 24 (`.nvmrc`). TypeScript stays on `~6.0`; Prisma packages stay on `7.1
    `CURRENT_TIMESTAMP`, no `new Date()` / `Date.now()` in `apps/api/src`
    outside `clock/clock.ts`. Pass `now` as a query parameter.
 4. **Lock order** in any transaction: `reservations` → `offers` → `orders`.
+   A claim on a drop with a per-player limit takes its advisory lock before them.
+   Do not write two of these tables from independent CTEs: their order is undefined.
 5. **Statuses** are `text` + SQL `CHECK`, not Prisma enums.
 6. **Raw SQL** parameters are cast explicitly (`::int`, `::timestamptz`);
    aggregates are cast to `::int`.
@@ -37,5 +41,7 @@ Use Node 24 (`.nvmrc`). TypeScript stays on `~6.0`; Prisma packages stay on `7.1
 ## Working rules
 
 - Write the failing test first; no real waiting in tests (use the fake clock).
+- A test that guards a lock or a condition must be seen to fail without it.
+- Check UI changes in a real browser; typecheck and build do not prove behaviour.
 - One commit per plan task; never squash or rewrite history.
 - Before every commit, append new user prompts to `AI_LOG.md`, word for word.

@@ -1,39 +1,115 @@
 # DropVault Lite
 
-A small store for limited in-game offer drops: pooled stock, short
-reservations, and a purchase that is confirmed only by the payment provider's
-webhook.
+A small store for limited in-game offer drops. A drop has a fixed number of units
+and opens at a set time. Players hold 1-3 units for a few minutes, and a purchase
+is confirmed only by the payment provider's webhook.
+
+React + TypeScript, NestJS, PostgreSQL, and a mock payment provider.
+Design choices are in [DECISIONS.md](DECISIONS.md).
 
 ## Run
 
-Needs Docker with Compose. From the repository folder:
+Needs Docker with Compose, and free ports 8080, 4000, 4100 and 55432.
 
 ```bash
+git clone <repository-url> dropvault
+cd dropvault
 docker compose up --build
 ```
 
-Then open <http://localhost:8080>. The first start applies the migrations and
-seeds 3 accounts, 2 games and 40 offers; some drops open 2 and 5 minutes later.
-Later starts keep the data.
+Open <http://localhost:8080>. The first start creates the database and seeds 40
+offers in 2 games; some drops open 2 and 5 minutes later. Later starts keep the
+data.
+
+## Test logins
 
 | Login | Password | Role |
 |-------|----------|------|
 | `alice` | `alice-pass` | player |
 | `bob` | `bob-pass` | player |
-| `admin` | `admin-pass` | admin |
-
-To make the drops upcoming again (this erases all reservations and purchases):
-
-```bash
-docker compose exec api node dist/seed/seed.js --reset
-```
+| `admin` | `admin-pass` | admin (only for the admin page) |
 
 ## Tests
 
-With the stack running:
+With the stack running, in a second terminal:
 
 ```bash
 docker compose exec api npm run test:e2e
 ```
 
-The tests use their own database, `dropvault_test`.
+They use their own database, `dropvault_test`. The two required proofs:
+
+- `apps/api/test/no-oversell.e2e-spec.ts`: 200 parallel players, 20 units
+- `apps/api/test/expiry-and-duplicate-webhook.e2e-spec.ts`: fake clock, no waiting
+
+## Trying things
+
+- **Shorter hold:** `RESERVATION_TTL_SECONDS=30 docker compose up -d`
+  (default 300).
+- **Fresh demo** (erases reservations and purchases, drops become upcoming again):
+  `docker compose exec api node dist/seed/seed.js --reset`
+- **Duplicate webhook:** tick "Deliver the webhook twice" on the payment page.
+- **Webhook by hand:** reserve, press Pay, and leave the payment page open. Then:
+
+  ```bash
+  docker compose exec db psql -U dropvault -d dropvault \
+    -c "select id, amount_cents, status from orders order by created_at desc limit 3"
+  scripts/send-webhook.sh <orderId> <amountCents>
+  ```
+
+  It sends one signed event twice; the second answer says `"duplicate":true`.
+  The header is `x-mock-signature: t=<unix seconds>,v1=<hex>`, where `v1` is
+  HMAC-SHA256 of `<t>.<raw body>` with `WEBHOOK_SECRET`
+  (default `dev-webhook-secret`).
+
+## API
+
+| Request | Notes |
+|---------|-------|
+| `POST /api/auth/login` | `{username, password}`, sets a session cookie |
+| `POST /api/auth/logout`, `GET /api/auth/me` | |
+| `GET /api/offers` | `q`, `gameId`, `category`, `opensFrom`, `opensTo`, `liveOnly` |
+| `GET /api/games` | |
+| `POST /api/offers/:id/reservations` | `{quantity: 1..3}`; 409 `NOT_OPEN`, `SOLD_OUT`, `LIMIT_EXCEEDED` |
+| `GET /api/reservations/:id` | own reservations only |
+| `POST /api/reservations/:id/checkout` | returns `{payUrl}` |
+| `POST /api/webhooks/payment` | signed; the only way a purchase is confirmed |
+| `GET /api/me/purchases` | own purchases only |
+| `GET /api/admin/orders`, `POST /api/admin/offers` | admin only |
+
+## Local development
+
+Node 24 (`.nvmrc`) and Docker for the database:
+
+```bash
+docker compose up -d db && npm install
+npm run db:migrate -w apps/api && npm run seed -w apps/api
+npm run dev     # web on http://localhost:5173, API on 4000, payments on 4100
+```
+
+`npm test` runs unit and end-to-end tests; `npm run lint`, `npm run typecheck` and
+`npm run build` cover the rest.
+
+```
+apps/api            NestJS, Prisma, raw SQL for inventory
+apps/payment-mock   fake payment provider with signed webhooks
+apps/web            React (Vite)
+```
+
+## Optional items included
+
+QR code on paid receipts, live stock by polling (3 s), per-player limit, webhook
+signature check, admin page (create a drop, list orders), and notes on caching.
+
+## What I cut
+
+- **Refunds.** A late payment is recorded as `refund_required` and shown, but
+  nothing calls the provider.
+- **UI tests.** The repository has API and unit tests only.
+- **Admin** can create drops and see the latest 200 orders; no edit or delete.
+- **Pagination.** The catalogue is about 40 offers and loads in one request.
+- **Production hardening.** No rate limiting; plain HTTP, so the session cookie
+  has no `Secure` flag; demo secrets. Ports are bound to localhost only.
+- **Out of scope in the brief:** numbered stock, gifting, full back office, design
+  system, scale write-up, real payments and email, cloud deployment, mobile apps,
+  multiple languages.
