@@ -6,9 +6,11 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
+import { MAX_ID } from '../../common/parse-id.pipe.js';
 import { CATEGORIES, type Category } from '../../common/statuses.js';
 
 export class ListOffersQuery {
@@ -21,6 +23,7 @@ export class ListOffersQuery {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(MAX_ID)
   gameId?: number;
 
   @IsOptional()
