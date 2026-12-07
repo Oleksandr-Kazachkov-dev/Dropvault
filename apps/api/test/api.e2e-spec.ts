@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { InventoryService } from '../src/inventory/inventory.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { seedDatabase } from '../src/seed/seed-database.js';
 import {
@@ -124,6 +125,7 @@ describe('API', () => {
         opensAt: new Date(clock.now().getTime() - DAY).toISOString(),
         stock: 10,
         available: 5,
+        maxPerPlayer: null,
       });
       expect(await names()).toEqual([
         'Dragon Skin',
@@ -229,6 +231,44 @@ describe('API', () => {
         (await http().post(`/api/offers/${offer.id}/reservations`)).status,
       ).toBe(401);
       expect(await prisma.reservation.count()).toBe(0);
+    });
+
+    it('caps the units one player can hold or own on a limited drop', async () => {
+      const offer = await createOffer(prisma, clock, { maxPerPlayer: 2 });
+      const HOUR = 60 * 60 * 1000;
+
+      expect((await reserve(offer.id, 2)).status).toBe(201);
+      const over = await reserve(offer.id, 1);
+      expect(over.status).toBe(409);
+      expect(over.body.code).toBe('LIMIT_EXCEEDED');
+      expect((await reserve(offer.id, 2, bob)).status).toBe(201);
+
+      // A hold that expired no longer counts...
+      clock.advance(HOUR);
+      const again = await reserve(offer.id, 2);
+      expect(again.status).toBe(201);
+
+      // ...but units that were paid for count for good.
+      await app
+        .get(InventoryService)
+        .convert(prisma, again.body.reservation.id, clock.now());
+      clock.advance(HOUR);
+      expect((await reserve(offer.id, 1)).body.code).toBe('LIMIT_EXCEEDED');
+    });
+
+    it('keeps the cap when one player fires requests in parallel', async () => {
+      const offer = await createOffer(prisma, clock, { maxPerPlayer: 2 });
+
+      const results = await Promise.all(
+        Array.from({ length: 5 }, () => reserve(offer.id, 1)),
+      );
+
+      expect(results.map((r) => r.status).sort()).toEqual([
+        201, 201, 409, 409, 409,
+      ]);
+      expect(
+        await prisma.offer.findUniqueOrThrow({ where: { id: offer.id } }),
+      ).toMatchObject({ reserved: 2 });
     });
 
     it('shows a reservation to its own player only, as expired once its window ends', async () => {

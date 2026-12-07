@@ -13,7 +13,10 @@ export const LiveDrop = memo(function LiveDrop({ offer, onReserve }: Props) {
   const [isBusy, setIsBusy] = useState(false);
 
   const isSoldOut = offer.available === 0;
-  const choices = Math.max(1, Math.min(3, offer.available));
+  const choices = Math.max(
+    1,
+    Math.min(3, offer.available, offer.maxPerPlayer ?? 3),
+  );
   const chosen = Math.min(quantity, choices);
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -36,6 +39,9 @@ export const LiveDrop = memo(function LiveDrop({ offer, onReserve }: Props) {
         <p className="meta">
           {offer.game.name} / {CATEGORY_LABELS[offer.category]}
         </p>
+        {offer.maxPerPlayer !== null && (
+          <p className="meta limit">Limit {offer.maxPerPlayer} per player</p>
+        )}
         <div className="meter" aria-hidden="true">
           <span style={{ width: `${(offer.available / offer.stock) * 100}%` }} />
         </div>

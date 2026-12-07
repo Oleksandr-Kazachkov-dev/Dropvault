@@ -46,8 +46,11 @@ describe('No oversell', () => {
     return { status: response.status, code: body.code, quantity };
   }
 
-  async function race(quantityFor: (index: number) => number) {
-    const offer = await createOffer(prisma, clock, { stock: 20 });
+  async function race(
+    quantityFor: (index: number) => number,
+    limit: { maxPerPlayer?: number } = {},
+  ) {
+    const offer = await createOffer(prisma, clock, { stock: 20, ...limit });
     const players = await createPlayers(prisma, clock, 200);
 
     const results = await Promise.all(
@@ -76,6 +79,17 @@ describe('No oversell', () => {
     expect(offer.sold).toBe(0);
     expect(holds).toHaveLength(20);
     expect(new Set(holds.map((hold) => hold.playerId)).size).toBe(20);
+  });
+
+  // The limit check runs in a transaction, which holds a connection for longer.
+  it('stays exact, with no errors, when the drop also has a per-player limit', async () => {
+    const { won, lost, offer } = await race(() => 1, { maxPerPlayer: 2 });
+
+    expect(won).toHaveLength(20);
+    expect(new Set(lost.map((r) => `${r.status} ${r.code}`))).toEqual(
+      new Set(['409 SOLD_OUT']),
+    );
+    expect(offer.reserved).toBe(20);
   });
 
   it('keeps 1-3 unit reservations all-or-nothing in the same race', async () => {

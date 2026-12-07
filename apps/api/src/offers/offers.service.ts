@@ -19,6 +19,8 @@ export interface OfferView {
   stock: number;
   /** Units that can be reserved right now. */
   available: number;
+  /** Most units one player can hold or own; null means no limit. */
+  maxPerPlayer: number | null;
 }
 
 export interface OfferList {
@@ -59,6 +61,7 @@ export class OffersService {
       opensAt: offer.opensAt,
       stock: offer.stock,
       available: offer.stock - offer.sold - offer.reserved,
+      maxPerPlayer: offer.maxPerPlayer,
     }));
 
     return {

@@ -10,6 +10,7 @@ import type { OrderStatus, ReservationStatus } from '../common/statuses.js';
 import { config } from '../config.js';
 import {
   InventoryService,
+  type Claim,
   type HeldReservation,
 } from '../inventory/inventory.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -43,18 +44,57 @@ export class ReservationsService {
       now.getTime() + config.reservationTtlSeconds * 1000,
     );
 
-    // Do not make this buyer wait for the sweeper to free expired units.
+    // Do not make this buyer wait for the sweeper to free expired units. It also
+    // settles every due hold before the per-player limit is counted.
     await this.inventory.expireDue(this.prisma, now, offerId);
-    const reservation = await this.inventory.claim(this.prisma, {
-      offerId,
-      playerId,
-      quantity,
-      now,
-      expiresAt,
+
+    const claim = { offerId, playerId, quantity, now, expiresAt };
+    const offer = await this.prisma.offer.findUnique({
+      where: { id: offerId },
+      select: { maxPerPlayer: true },
     });
+    const max = offer?.maxPerPlayer ?? null;
+    const reservation =
+      max === null
+        ? await this.inventory.claim(this.prisma, claim)
+        : await this.claimWithinLimit(claim, max);
 
     if (!reservation) throw await this.whyRefused(offerId, now);
     return { reservation, serverTime: now };
+  }
+
+  /**
+   * Counting what the player already has and then claiming is a read-then-write,
+   * so requests from one player for one offer are serialised by an advisory lock
+   * that lasts until the transaction ends. Other players do not wait for it.
+   */
+  private claimWithinLimit(
+    claim: Claim,
+    max: number,
+  ): Promise<HeldReservation | null> {
+    const { playerId, offerId, quantity, now } = claim;
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`
+          SELECT pg_advisory_xact_lock(${playerId}::int, ${offerId}::int)`;
+        const [{ taken }] = await tx.$queryRaw<{ taken: number }[]>`
+          SELECT COALESCE(SUM(quantity), 0)::int AS taken
+          FROM reservations
+          WHERE player_id = ${playerId}::int AND offer_id = ${offerId}::int
+            AND (status = 'converted'
+                 OR (status = 'active' AND expires_at > ${now}::timestamptz))`;
+        if (taken + quantity > max) {
+          throw new ConflictException({
+            code: 'LIMIT_EXCEEDED',
+            message: `This drop is limited to ${max} per player`,
+          });
+        }
+        return this.inventory.claim(tx, claim);
+      },
+      // A busy drop queues for connections; wait rather than fail the buyer.
+      { maxWait: 10_000, timeout: 10_000 },
+    );
   }
 
   /** A player can only see their own reservations. */

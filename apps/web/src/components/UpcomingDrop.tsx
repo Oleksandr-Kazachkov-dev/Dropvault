@@ -23,7 +23,12 @@ export const UpcomingDrop = memo(function UpcomingDrop({
       <div className="upcoming-foot">
         <p>
           <strong>{formatPrice(offer.priceCents)}</strong>
-          <span className="meta"> {offer.stock} units</span>
+          <span className="meta">
+            {' '}
+            {offer.stock} units
+            {offer.maxPerPlayer !== null &&
+              `, limit ${offer.maxPerPlayer} per player`}
+          </span>
         </p>
         <button
           type="button"

@@ -21,6 +21,7 @@ export interface Offer {
   opensAt: string;
   stock: number;
   available: number;
+  maxPerPlayer: number | null;
 }
 
 export interface Reservation {

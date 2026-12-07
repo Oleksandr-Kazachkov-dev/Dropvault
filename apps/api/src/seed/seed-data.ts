@@ -109,6 +109,12 @@ const STOCK: Record<string, number> = {
   'Deep Space Bundle': 20,
 };
 
+// Live offers with a per-player limit.
+const MAX_PER_PLAYER: Record<string, number> = {
+  'Comet Rider Skin': 2,
+  'Dragon Tamer Skin': 2,
+};
+
 const PRICES: Record<Category, number[]> = {
   currency_pack: [99, 199, 499, 999, 1499, 1999, 2999],
   skin: [299, 499, 799, 999, 1299, 1499, 1999],
@@ -122,6 +128,7 @@ export interface SeedOffer {
   priceCents: number;
   opensAt: Date;
   stock: number;
+  maxPerPlayer: number | null;
 }
 
 /** 40 offers, 20 per game: 24 already live and 16 upcoming. */
@@ -147,6 +154,7 @@ export function buildSeedOffers(now: Date): SeedOffer[] {
       ...offer,
       opensAt: new Date(now.getTime() + minutes * 60_000),
       stock: STOCK[offer.name] ?? 10 + ((i * 7) % 91),
+      maxPerPlayer: MAX_PER_PLAYER[offer.name] ?? null,
     };
   });
 }

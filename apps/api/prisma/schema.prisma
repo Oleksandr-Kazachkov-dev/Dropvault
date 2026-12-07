@@ -47,15 +47,16 @@ model Game {
 }
 
 model Offer {
-  id         Int      @id @default(autoincrement())
-  gameId     Int      @map("game_id")
-  name       String
-  category   String
-  priceCents Int      @map("price_cents")
-  opensAt    DateTime @map("opens_at") @db.Timestamptz(3)
-  stock      Int
-  reserved   Int      @default(0)
-  sold       Int      @default(0)
+  id           Int      @id @default(autoincrement())
+  gameId       Int      @map("game_id")
+  name         String
+  category     String
+  priceCents   Int      @map("price_cents")
+  opensAt      DateTime @map("opens_at") @db.Timestamptz(3)
+  stock        Int
+  reserved     Int      @default(0)
+  sold         Int      @default(0)
+  maxPerPlayer Int?     @map("max_per_player")
 
   game         Game          @relation(fields: [gameId], references: [id])
   reservations Reservation[]
