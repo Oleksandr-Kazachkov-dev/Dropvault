@@ -58,6 +58,33 @@ export class InventoryService {
   }
 
   /**
+   * Turns a hold into a sale, but only while it is still inside its window.
+   *
+   * @returns false if the hold is no longer active or its window is over
+   */
+  async convert(
+    db: Prisma.TransactionClient,
+    reservationId: string,
+    now: Date,
+  ): Promise<boolean> {
+    const rows = await db.$queryRaw<{ offerId: number }[]>`
+      WITH converted AS (
+        UPDATE reservations SET status = 'converted'
+        WHERE id = ${reservationId}::uuid
+          AND status = 'active'
+          AND expires_at > ${now}::timestamptz
+        RETURNING offer_id, quantity
+      ),
+      moved AS (
+        UPDATE offers o
+        SET reserved = o.reserved - c.quantity, sold = o.sold + c.quantity
+        FROM converted c WHERE o.id = c.offer_id
+      )
+      SELECT offer_id AS "offerId" FROM converted`;
+    return rows.length > 0;
+  }
+
+  /**
    * Expires every hold that is due and returns its units to the offer.
    *
    * Safe to run concurrently and repeatedly: only rows still `active` are

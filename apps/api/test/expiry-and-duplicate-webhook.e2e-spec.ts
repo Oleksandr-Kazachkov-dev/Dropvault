@@ -3,6 +3,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { config } from '../src/config.js';
 import { ExpirySweeper } from '../src/inventory/expiry.sweeper.js';
+import { InventoryService } from '../src/inventory/inventory.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import {
   createOffer,
@@ -10,6 +11,7 @@ import {
   createTestApp,
   FakeClock,
   resetDatabase,
+  signWebhook,
   type TestPlayer,
 } from './helpers.js';
 
@@ -99,5 +101,140 @@ describe('Expiry and duplicate webhook', () => {
     await sweep();
 
     expect(await counters(offer.id)).toEqual({ reserved: 1, sold: 0 });
+  });
+
+  /** Reserves and starts checkout; returns the order awaiting payment. */
+  async function checkedOut(
+    player: TestPlayer,
+    offerId: number,
+    quantity: number,
+  ) {
+    const held = await reserve(player, offerId, quantity);
+    const { id } = held.body.reservation;
+    const checkout = await request(app.getHttpServer())
+      .post(`/api/reservations/${id}/checkout`)
+      .set('Cookie', player.cookie);
+    expect(checkout.status).toBe(200);
+    return prisma.order.findUniqueOrThrow({ where: { reservationId: id } });
+  }
+
+  function paymentSucceeded(
+    order: { id: string; amountCents: number },
+    eventId = 'evt_1',
+  ) {
+    return {
+      id: eventId,
+      type: 'payment.succeeded',
+      data: { orderId: order.id, amountCents: order.amountCents },
+    };
+  }
+
+  function deliver(event: unknown) {
+    const { body, signature } = signWebhook(event, clock.now());
+    return request(app.getHttpServer())
+      .post('/api/webhooks/payment')
+      .set('Content-Type', 'application/json')
+      .set('X-Mock-Signature', signature)
+      .send(body);
+  }
+
+  const orderStatus = async (id: string) =>
+    (await prisma.order.findUniqueOrThrow({ where: { id } })).status;
+
+  it('creates one order when the same webhook is delivered twice', async () => {
+    const offer = await createOffer(prisma, clock, { stock: 5 });
+    const order = await checkedOut(alice, offer.id, 2);
+    expect(order.status).toBe('pending');
+    const event = paymentSucceeded(order);
+
+    const first = await deliver(event);
+    const second = await deliver(event);
+
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(first.body).toEqual({ received: true });
+    expect(second.body).toEqual({ received: true, duplicate: true });
+    expect(await prisma.order.count()).toBe(1);
+    expect(await orderStatus(order.id)).toBe('paid');
+    expect(await holdStatus(order.reservationId)).toBe('converted');
+    expect(await counters(offer.id)).toEqual({ reserved: 0, sold: 2 });
+  });
+
+  it('copes with both copies of the webhook arriving at the same moment', async () => {
+    const offer = await createOffer(prisma, clock, { stock: 5 });
+    const order = await checkedOut(alice, offer.id, 2);
+
+    const responses = await Promise.all([
+      deliver(paymentSucceeded(order)),
+      deliver(paymentSucceeded(order)),
+      deliver(paymentSucceeded(order, 'evt_other')),
+    ]);
+
+    expect(responses.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(await prisma.order.count()).toBe(1);
+    expect(await orderStatus(order.id)).toBe('paid');
+    expect(await counters(offer.id)).toEqual({ reserved: 0, sold: 2 });
+  });
+
+  it('refunds a success that arrives after the units were sold to someone else', async () => {
+    const offer = await createOffer(prisma, clock, { stock: 2 });
+    const late = await checkedOut(alice, offer.id, 2);
+    clock.advance(TTL);
+    await sweep();
+    const next = await checkedOut(bob, offer.id, 2);
+
+    const response = await deliver(paymentSucceeded(late));
+
+    expect(response.status).toBe(200);
+    expect(await orderStatus(late.id)).toBe('refund_required');
+    expect(await orderStatus(next.id)).toBe('pending');
+    expect(await holdStatus(next.reservationId)).toBe('active');
+    expect(await counters(offer.id)).toEqual({ reserved: 2, sold: 0 });
+  });
+
+  it('refunds a late success even if no sweep has run yet', async () => {
+    const offer = await createOffer(prisma, clock, { stock: 2 });
+    const late = await checkedOut(alice, offer.id, 2);
+    clock.advance(TTL);
+
+    await deliver(paymentSucceeded(late));
+
+    expect(await orderStatus(late.id)).toBe('refund_required');
+    expect(await holdStatus(late.reservationId)).toBe('expired');
+    expect(await counters(offer.id)).toEqual({ reserved: 0, sold: 0 });
+  });
+
+  it('settles a last-second payment racing the sweeper one way or the other', async () => {
+    const inventory = app.get(InventoryService);
+    const outcomes: string[] = [];
+
+    for (let attempt = 0; attempt < 10; attempt++) {
+      clock.reset();
+      const offer = await createOffer(prisma, clock, { stock: 1 });
+      const order = await checkedOut(alice, offer.id, 1);
+      clock.advance(TTL - 1);
+      const justAfter = new Date(clock.now().getTime() + 2);
+
+      const [response] = await Promise.all([
+        deliver(paymentSucceeded(order, `evt_race_${attempt}`)),
+        inventory.expireDue(prisma, justAfter),
+      ]);
+
+      expect(response.status).toBe(200);
+      const { reserved, sold } = await counters(offer.id);
+      outcomes.push(
+        [
+          await holdStatus(order.reservationId),
+          await orderStatus(order.id),
+          reserved,
+          sold,
+        ].join(' '),
+      );
+    }
+
+    for (const outcome of outcomes) {
+      expect(['converted paid 0 1', 'expired refund_required 0 0']).toContain(
+        outcome,
+      );
+    }
   });
 });

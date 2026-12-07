@@ -1,3 +1,4 @@
+import { createHmac, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { App } from 'supertest/types.js';
@@ -8,7 +9,9 @@ import {
   newSessionToken,
   SESSION_COOKIE,
 } from '../src/auth/session-token.js';
+import { PaymentProviderClient } from '../src/checkout/payment-provider.client.js';
 import { CLOCK, type Clock } from '../src/clock/clock.js';
+import { config } from '../src/config.js';
 import type { Offer } from '../src/generated/prisma/client.js';
 import type { PrismaService } from '../src/prisma/prisma.service.js';
 
@@ -31,12 +34,43 @@ export class FakeClock implements Clock {
   }
 }
 
+/** Stands in for the mock provider service; `down` simulates an outage. */
+export class FakePaymentProvider {
+  down = false;
+  sessions = 0;
+
+  createSession(): Promise<{ sessionId: string; payUrl: string }> {
+    if (this.down) return Promise.reject(new Error('connect ECONNREFUSED'));
+    const sessionId = `sess_${randomUUID()}`;
+    this.sessions += 1;
+    return Promise.resolve({
+      sessionId,
+      payUrl: `http://pay.test/pay/${sessionId}`,
+    });
+  }
+}
+
+/** Signs an event the way the payment provider does. */
+export function signWebhook(
+  event: unknown,
+  signedAt: Date,
+  secret = config.webhookSecret,
+): { body: string; signature: string } {
+  const body = JSON.stringify(event);
+  const t = Math.floor(signedAt.getTime() / 1000);
+  const v1 = createHmac('sha256', secret).update(`${t}.${body}`).digest('hex');
+  return { body, signature: `t=${t},v1=${v1}` };
+}
+
 export async function createTestApp(
   clock: Clock,
+  payments = new FakePaymentProvider(),
 ): Promise<INestApplication<App>> {
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(CLOCK)
     .useValue(clock)
+    .overrideProvider(PaymentProviderClient)
+    .useValue(payments)
     .compile();
   const app = module.createNestApplication<INestApplication<App>>({
     rawBody: true,

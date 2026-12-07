@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -8,7 +9,9 @@ import {
   createPlayers,
   createTestApp,
   FakeClock,
+  FakePaymentProvider,
   resetDatabase,
+  signWebhook,
   type TestPlayer,
 } from './helpers.js';
 
@@ -16,13 +19,14 @@ const DAY = 24 * 60 * 60 * 1000;
 
 describe('API', () => {
   const clock = new FakeClock();
+  const payments = new FakePaymentProvider();
   let app: INestApplication<App>;
   let prisma: PrismaService;
 
   const http = () => request(app.getHttpServer());
 
   beforeAll(async () => {
-    app = await createTestApp(clock);
+    app = await createTestApp(clock, payments);
     prisma = app.get(PrismaService);
   });
 
@@ -247,6 +251,194 @@ describe('API', () => {
       expect((await read(alice, 'not-a-uuid')).status).toBe(400);
       clock.advance(60 * 60 * 1000);
       expect((await read(alice)).body.reservation.status).toBe('expired');
+    });
+  });
+
+  describe('checkout and purchases', () => {
+    let alice: TestPlayer;
+    let bob: TestPlayer;
+
+    beforeEach(async () => {
+      payments.down = false;
+      payments.sessions = 0;
+      [alice, bob] = await createPlayers(prisma, clock, 2);
+    });
+
+    const reserve = async (player: TestPlayer, name = 'Comet', quantity = 2) => {
+      const offer = await createOffer(prisma, clock, { name });
+      const response = await http()
+        .post(`/api/offers/${offer.id}/reservations`)
+        .set('Cookie', player.cookie)
+        .send({ quantity });
+      return response.body.reservation.id as string;
+    };
+
+    const checkout = (player: TestPlayer, reservationId: string) =>
+      http()
+        .post(`/api/reservations/${reservationId}/checkout`)
+        .set('Cookie', player.cookie);
+
+    const purchases = async (player: TestPlayer) =>
+      (await http().get('/api/me/purchases').set('Cookie', player.cookie)).body;
+
+    const webhook = (event: unknown, signed = signWebhook(event, clock.now())) =>
+      http()
+        .post('/api/webhooks/payment')
+        .set('Content-Type', 'application/json')
+        .set('X-Mock-Signature', signed.signature)
+        .send(signed.body);
+
+    const orderOf = (reservationId: string) =>
+      prisma.order.findUniqueOrThrow({ where: { reservationId } });
+
+    it('makes one order and one payment session however often checkout is asked', async () => {
+      const id = await reserve(alice);
+
+      const together = await Promise.all([
+        checkout(alice, id),
+        checkout(alice, id),
+        checkout(alice, id),
+      ]);
+      const again = await checkout(alice, id);
+
+      const urls = [...together, again].map((r) => r.body.payUrl);
+      expect(again.status).toBe(200);
+      expect(new Set(urls).size).toBe(1);
+      expect(urls[0]).toMatch(/^http:\/\/pay\.test\/pay\/sess_/);
+      expect(await prisma.order.count()).toBe(1);
+      expect(await orderOf(id)).toMatchObject({
+        status: 'pending',
+        amountCents: 1000,
+        paymentUrl: urls[0],
+      });
+    });
+
+    it('does not check out a reservation that is expired or not yours', async () => {
+      const id = await reserve(alice);
+
+      expect((await checkout(bob, id)).status).toBe(404);
+      clock.advance(60 * 60 * 1000);
+      const late = await checkout(alice, id);
+
+      expect(late.status).toBe(409);
+      expect(late.body.code).toBe('RESERVATION_EXPIRED');
+      expect(await prisma.order.count()).toBe(0);
+    });
+
+    it('lets the player retry when the payment provider is unreachable', async () => {
+      const id = await reserve(alice);
+      payments.down = true;
+
+      expect((await checkout(alice, id)).status).toBe(502);
+      expect(await orderOf(id)).toMatchObject({
+        status: 'pending',
+        paymentUrl: null,
+      });
+      payments.down = false;
+      expect((await checkout(alice, id)).status).toBe(200);
+    });
+
+    it('keeps the hold after a failed payment and reopens the same payment page', async () => {
+      const id = await reserve(alice);
+      const { payUrl } = (await checkout(alice, id)).body;
+      const order = await orderOf(id);
+      const data = { orderId: order.id, amountCents: order.amountCents };
+
+      await webhook({ id: 'evt_f', type: 'payment.failed', data });
+
+      expect((await orderOf(id)).status).toBe('failed');
+      expect((await purchases(alice))[0].status).toBe('payment_failed');
+      expect((await checkout(alice, id)).body.payUrl).toBe(payUrl);
+      expect((await orderOf(id)).status).toBe('pending');
+
+      await webhook({ id: 'evt_s', type: 'payment.succeeded', data });
+      await webhook({ id: 'evt_f2', type: 'payment.failed', data });
+
+      expect((await purchases(alice))[0].status).toBe('paid');
+      expect((await checkout(alice, id)).body.code).toBe('ALREADY_PAID');
+    });
+
+    it('changes nothing for a webhook the provider did not sign', async () => {
+      const id = await reserve(alice);
+      await checkout(alice, id);
+      const order = await orderOf(id);
+      const event = {
+        id: 'evt_1',
+        type: 'payment.succeeded',
+        data: { orderId: order.id, amountCents: order.amountCents },
+      };
+      const genuine = signWebhook(event, clock.now());
+      const forged = [
+        signWebhook(event, clock.now(), 'guessed-secret'),
+        { ...genuine, signature: '' },
+        { ...genuine, body: genuine.body.replace('evt_1', 'evt_2') },
+        signWebhook(event, new Date(clock.now().getTime() - 6 * 60_000)),
+      ];
+
+      for (const signed of forged) {
+        expect((await webhook(event, signed)).status).toBe(401);
+      }
+
+      expect(await prisma.webhookEvent.count()).toBe(0);
+      expect((await orderOf(id)).status).toBe('pending');
+    });
+
+    it('does not accept a wrong amount, and ignores events it has no use for', async () => {
+      const id = await reserve(alice);
+      await checkout(alice, id);
+      const order = await orderOf(id);
+      const event = (amountCents: unknown, orderId: unknown = order.id) => ({
+        id: 'evt_1',
+        type: 'payment.succeeded',
+        data: { orderId, amountCents },
+      });
+
+      expect((await webhook(event(1))).status).toBe(400);
+      expect((await webhook(event(1000, 'not-a-uuid'))).status).toBe(400);
+      expect((await webhook({ nothing: true })).status).toBe(400);
+      expect((await orderOf(id)).status).toBe('pending');
+      expect(await prisma.webhookEvent.count()).toBe(0);
+
+      const otherType = await webhook({ id: 'evt_2', type: 'charge.updated' });
+      const noOrder = await webhook(event(1000, randomUUID()));
+
+      expect(otherType.body).toEqual({ received: true, ignored: true });
+      expect(noOrder.body).toEqual({ received: true, ignored: true });
+    });
+
+    it('shows players their own purchases only, newest first', async () => {
+      const first = await reserve(alice, 'Comet', 1);
+      clock.advance(1000);
+      const second = await reserve(alice, 'Nova', 2);
+      await checkout(alice, second);
+      await reserve(bob, 'Quasar', 3);
+
+      const mine = await purchases(alice);
+
+      expect(mine).toMatchObject([
+        {
+          reservationId: second,
+          offerName: 'Nova',
+          quantity: 2,
+          amountCents: 1000,
+          status: 'awaiting_payment',
+        },
+        {
+          reservationId: first,
+          offerName: 'Comet',
+          quantity: 1,
+          orderId: null,
+          status: 'reserved',
+        },
+      ]);
+      expect(await purchases(bob)).toMatchObject([{ offerName: 'Quasar' }]);
+      expect((await http().get('/api/me/purchases')).status).toBe(401);
+      clock.advance(60 * 60 * 1000);
+      const later = await purchases(alice);
+      expect(later.map((p: { status: string }) => p.status)).toEqual([
+        'expired',
+        'expired',
+      ]);
     });
   });
 
