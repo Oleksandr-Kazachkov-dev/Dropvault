@@ -1,5 +1,6 @@
 name: dropvault
 
+# Ports are bound to localhost: the demo accounts and secrets are public.
 services:
   db:
     image: postgres:17-alpine
@@ -8,7 +9,7 @@ services:
       POSTGRES_PASSWORD: dropvault
       POSTGRES_DB: dropvault
     ports:
-      - "55432:5432"
+      - "127.0.0.1:55432:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -16,6 +17,52 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    init: true
+    environment:
+      DATABASE_URL: postgresql://dropvault:dropvault@db:5432/dropvault
+      PAYMENT_PROVIDER_URL: http://payment:4100
+      WEB_PUBLIC_URL: http://localhost:8080
+      RESERVATION_TTL_SECONDS: ${RESERVATION_TTL_SECONDS:-300}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-dev-webhook-secret}
+    ports:
+      - "127.0.0.1:4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  payment:
+    build:
+      context: .
+      dockerfile: apps/payment-mock/Dockerfile
+    init: true
+    environment:
+      PUBLIC_URL: http://localhost:4100
+      WEBHOOK_URL: http://api:4000/api/webhooks/payment
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-dev-webhook-secret}
+    ports:
+      - "127.0.0.1:4100:4100"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+      payment:
+        condition: service_started
 
 volumes:
   db-data:
