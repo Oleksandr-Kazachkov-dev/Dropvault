@@ -8,6 +8,7 @@ import '@fontsource/ibm-plex-sans/latin-600.css';
 import { App } from './App.tsx';
 import { AuthProvider } from './auth.tsx';
 import { RequireLogin } from './components/RequireLogin.tsx';
+import { AdminPage } from './pages/AdminPage.tsx';
 import { CheckoutReturnPage } from './pages/CheckoutReturnPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
@@ -30,6 +31,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="reservations/:id" element={<ReservationPage />} />
               <Route path="checkout/return" element={<CheckoutReturnPage />} />
               <Route path="purchases" element={<PurchasesPage />} />
+              <Route path="admin" element={<AdminPage />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Route>

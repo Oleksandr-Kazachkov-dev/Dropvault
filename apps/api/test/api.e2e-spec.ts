@@ -263,7 +263,7 @@ describe('API', () => {
         Array.from({ length: 5 }, () => reserve(offer.id, 1)),
       );
 
-      expect(results.map((r) => r.status).sort()).toEqual([
+      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([
         201, 201, 409, 409, 409,
       ]);
       expect(
@@ -532,6 +532,110 @@ describe('API', () => {
       expect(
         (await http().get('/api/auth/me').set('Cookie', cookie)).status,
       ).toBe(401);
+    });
+  });
+
+  describe('admin', () => {
+    let admin: TestPlayer;
+    let alice: TestPlayer;
+    let gameId: number;
+
+    beforeEach(async () => {
+      [admin] = await createPlayers(prisma, clock, 1, 'admin');
+      [alice] = await createPlayers(prisma, clock, 1, 'alice');
+      await prisma.player.update({
+        where: { id: admin.id },
+        data: { isAdmin: true },
+      });
+      gameId = (await prisma.game.create({ data: { name: 'Alpha' } })).id;
+    });
+
+    const drop = (changes: object = {}) => ({
+      gameId,
+      name: 'Midnight Crate',
+      category: 'bundle',
+      priceCents: 1299,
+      stock: 5,
+      opensAt: new Date(clock.now().getTime() + 60_000).toISOString(),
+      maxPerPlayer: 2,
+      ...changes,
+    });
+    const create = (body: object, player = admin) =>
+      http()
+        .post('/api/admin/offers')
+        .set('Cookie', player.cookie)
+        .send(body);
+    const orders = (player = admin) =>
+      http().get('/api/admin/orders').set('Cookie', player.cookie);
+
+    it('is closed to visitors and ordinary players', async () => {
+      expect((await http().get('/api/admin/orders')).status).toBe(401);
+      expect(
+        (await http().post('/api/admin/offers').send(drop())).status,
+      ).toBe(401);
+      expect((await orders(alice)).status).toBe(403);
+      expect((await create(drop(), alice)).status).toBe(403);
+      expect(await prisma.offer.count()).toBe(0);
+    });
+
+    it('creates a drop that players then see, accepting only valid fields', async () => {
+      for (const bad of [
+        { gameId: 999 },
+        { name: '   ' },
+        { category: 'pet' },
+        { priceCents: 0 },
+        { stock: 0 },
+        { stock: 2.5 },
+        { opensAt: 'soon' },
+        { opensAt: undefined },
+        { maxPerPlayer: 0 },
+      ]) {
+        const response = await create(drop(bad));
+        expect(response.status, JSON.stringify(bad)).toBe(400);
+      }
+
+      const made = await create(drop({ sold: 5, reserved: 5 }));
+
+      expect(made.status).toBe(201);
+      const listed = (await http().get('/api/offers')).body.offers;
+      expect(listed).toEqual([
+        expect.objectContaining({
+          id: made.body.id,
+          name: 'Midnight Crate',
+          stock: 5,
+          available: 5,
+          maxPerPlayer: 2,
+        }),
+      ]);
+    });
+
+    it('lists every order with its player and status', async () => {
+      const offer = await createOffer(prisma, clock, { name: 'Comet' });
+      const held = await http()
+        .post(`/api/offers/${offer.id}/reservations`)
+        .set('Cookie', alice.cookie)
+        .send({ quantity: 2 });
+      await http()
+        .post(`/api/reservations/${held.body.reservation.id}/checkout`)
+        .set('Cookie', alice.cookie);
+
+      const before = await orders();
+      clock.advance(60 * 60 * 1000);
+      const after = await orders();
+
+      expect(before.body).toEqual([
+        {
+          orderId: expect.any(String),
+          player: 'alice-0',
+          offerName: 'Comet',
+          quantity: 2,
+          amountCents: 1000,
+          createdAt: expect.any(String),
+          paidAt: null,
+          status: 'awaiting_payment',
+        },
+      ]);
+      expect(after.body[0].status).toBe('expired');
     });
   });
 });

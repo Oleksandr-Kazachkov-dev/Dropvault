@@ -1,16 +1,10 @@
+import { QRCodeSVG } from 'qrcode.react';
+import { Fragment, useState } from 'react';
 import { Link } from 'react-router';
 import { api, type Purchase } from '../api.ts';
+import { StatusBadge } from '../components/StatusBadge.tsx';
 import { formatDateTime, formatPrice } from '../format.ts';
 import { usePolling } from '../use-polling.ts';
-
-const STATUS: Record<Purchase['status'], { label: string; tone: string }> = {
-  reserved: { label: 'Reserved', tone: 'is-open' },
-  awaiting_payment: { label: 'Awaiting payment', tone: 'is-open' },
-  payment_failed: { label: 'Payment failed', tone: 'is-bad' },
-  paid: { label: 'Paid', tone: 'is-good' },
-  expired: { label: 'Expired', tone: '' },
-  refund_required: { label: 'Refund due', tone: 'is-bad' },
-};
 
 const CAN_PAY: Purchase['status'][] = [
   'reserved',
@@ -20,6 +14,7 @@ const CAN_PAY: Purchase['status'][] = [
 
 export function PurchasesPage() {
   const { data, error } = usePolling(api.purchases, 3000);
+  const [receipt, setReceipt] = useState<string>();
 
   return (
     <>
@@ -48,28 +43,61 @@ export function PurchasesPage() {
               </tr>
             </thead>
             <tbody>
-              {data.map((purchase) => (
-                <tr key={purchase.reservationId}>
-                  <th scope="row">{purchase.offerName}</th>
-                  <td>{purchase.quantity}</td>
-                  <td>{formatDateTime(purchase.createdAt)}</td>
-                  <td>
-                    {purchase.amountCents === null
-                      ? '-'
-                      : formatPrice(purchase.amountCents)}
-                  </td>
-                  <td>
-                    <span className={`badge ${STATUS[purchase.status].tone}`}>
-                      {STATUS[purchase.status].label}
-                    </span>
-                    {CAN_PAY.includes(purchase.status) && (
-                      <Link to={`/reservations/${purchase.reservationId}`}>
-                        Pay
-                      </Link>
+              {data.map((purchase) => {
+                const isOpen = receipt === purchase.reservationId;
+                return (
+                  <Fragment key={purchase.reservationId}>
+                    <tr>
+                      <th scope="row">{purchase.offerName}</th>
+                      <td>{purchase.quantity}</td>
+                      <td>{formatDateTime(purchase.createdAt)}</td>
+                      <td>
+                        {purchase.amountCents === null
+                          ? '-'
+                          : formatPrice(purchase.amountCents)}
+                      </td>
+                      <td>
+                        <StatusBadge status={purchase.status} />
+                        {CAN_PAY.includes(purchase.status) && (
+                          <Link to={`/reservations/${purchase.reservationId}`}>
+                            Pay
+                          </Link>
+                        )}
+                        {purchase.status === 'paid' && (
+                          <button
+                            type="button"
+                            aria-expanded={isOpen}
+                            onClick={() =>
+                              setReceipt(
+                                isOpen ? undefined : purchase.reservationId,
+                              )
+                            }
+                          >
+                            Receipt
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                    {isOpen && purchase.orderId && (
+                      <tr>
+                        <td colSpan={5}>
+                          <div className="receipt">
+                            <QRCodeSVG
+                              value={`dropvault:order:${purchase.orderId}`}
+                              size={160}
+                              marginSize={4}
+                              title={`Receipt for ${purchase.offerName}`}
+                            />
+                            <p>
+                              Order <code>{purchase.orderId}</code>
+                            </p>
+                          </div>
+                        </td>
+                      </tr>
                     )}
-                  </td>
-                </tr>
-              ))}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>

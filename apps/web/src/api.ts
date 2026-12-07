@@ -61,6 +61,27 @@ export interface Purchase {
     | 'refund_required';
 }
 
+export interface AdminOrder {
+  orderId: string;
+  player: string;
+  offerName: string;
+  quantity: number;
+  amountCents: number;
+  createdAt: string;
+  paidAt: string | null;
+  status: Purchase['status'];
+}
+
+export interface NewDrop {
+  gameId: number;
+  name: string;
+  category: Category;
+  priceCents: number;
+  stock: number;
+  opensAt: string;
+  maxPerPlayer: number | null;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
@@ -120,4 +141,8 @@ export const api = {
     ),
   purchases: (signal?: AbortSignal) =>
     request<Purchase[]>('/me/purchases', { signal }),
+  adminOrders: (signal?: AbortSignal) =>
+    request<AdminOrder[]>('/admin/orders', { signal }),
+  createDrop: (drop: NewDrop) =>
+    request<{ id: number }>('/admin/offers', post(drop)),
 };

@@ -470,6 +470,36 @@ td .badge + a {
   margin-left: 0.75rem;
 }
 
+td .badge + button {
+  margin-left: 0.75rem;
+}
+
+.receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.receipt code {
+  overflow-wrap: anywhere;
+}
+
+/* Admin */
+
+.admin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+}
+
+@media (min-width: 64rem) {
+  .admin {
+    grid-template-columns: 20rem minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
 @media (min-width: 40rem) {
   .filters {
     grid-template-columns: repeat(4, 1fr);

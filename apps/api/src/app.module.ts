@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AdminModule } from './admin/admin.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CheckoutModule } from './checkout/checkout.module.js';
 import { ClockModule } from './clock/clock.module.js';
@@ -19,6 +20,7 @@ import { WebhooksModule } from './webhooks/webhooks.module.js';
     CheckoutModule,
     WebhooksModule,
     PurchasesModule,
+    AdminModule,
   ],
   controllers: [HealthController],
 })

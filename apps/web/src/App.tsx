@@ -18,6 +18,7 @@ export function App() {
             Drops
           </NavLink>
           {player && <NavLink to="/purchases">My purchases</NavLink>}
+          {player?.isAdmin && <NavLink to="/admin">Admin</NavLink>}
         </nav>
         <div className="session">
           {!isLoading &&
