@@ -10,3 +10,4 @@ apps/api/src/generated/
 
 # local planning state of the AI workflow tool
 docs/plans/
+.claude/worktrees/

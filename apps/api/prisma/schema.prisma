@@ -1,0 +1,116 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Status and category columns are plain text guarded by CHECK constraints that
+// live in the migration SQL (Prisma cannot declare them).
+
+model Player {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  passwordHash String   @map("password_hash")
+  displayName  String   @map("display_name")
+  isAdmin      Boolean  @default(false) @map("is_admin")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  sessions     Session[]
+  reservations Reservation[]
+  orders       Order[]
+
+  @@map("players")
+}
+
+model Session {
+  tokenHash String   @id @map("token_hash")
+  playerId  Int      @map("player_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model Game {
+  id     Int     @id @default(autoincrement())
+  name   String  @unique
+  offers Offer[]
+
+  @@map("games")
+}
+
+model Offer {
+  id         Int      @id @default(autoincrement())
+  gameId     Int      @map("game_id")
+  name       String
+  category   String
+  priceCents Int      @map("price_cents")
+  opensAt    DateTime @map("opens_at") @db.Timestamptz(3)
+  stock      Int
+  reserved   Int      @default(0)
+  sold       Int      @default(0)
+
+  game         Game          @relation(fields: [gameId], references: [id])
+  reservations Reservation[]
+  orders       Order[]
+
+  @@index([opensAt])
+  @@map("offers")
+}
+
+model Reservation {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  offerId   Int      @map("offer_id")
+  playerId  Int      @map("player_id")
+  quantity  Int
+  status    String
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  offer  Offer  @relation(fields: [offerId], references: [id])
+  player Player @relation(fields: [playerId], references: [id])
+  order  Order?
+
+  @@index([status, expiresAt])
+  @@index([offerId, status])
+  @@index([playerId])
+  @@map("reservations")
+}
+
+model Order {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reservationId    String    @unique @map("reservation_id") @db.Uuid
+  playerId         Int       @map("player_id")
+  offerId          Int       @map("offer_id")
+  quantity         Int
+  amountCents      Int       @map("amount_cents")
+  status           String
+  paymentSessionId String?   @unique @map("payment_session_id")
+  paymentUrl       String?   @map("payment_url")
+  createdAt        DateTime  @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @map("updated_at") @db.Timestamptz(3)
+  paidAt           DateTime? @map("paid_at") @db.Timestamptz(3)
+
+  reservation Reservation @relation(fields: [reservationId], references: [id])
+  player      Player      @relation(fields: [playerId], references: [id])
+  offer       Offer       @relation(fields: [offerId], references: [id])
+
+  @@index([playerId])
+  @@map("orders")
+}
+
+model WebhookEvent {
+  eventId    String   @id @map("event_id")
+  type       String
+  payload    Json
+  receivedAt DateTime @map("received_at") @db.Timestamptz(3)
+
+  @@map("webhook_events")
+}
