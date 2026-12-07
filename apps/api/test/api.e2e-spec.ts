@@ -3,7 +3,12 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { seedDatabase } from '../src/seed/seed-database.js';
-import { createTestApp, FakeClock, resetDatabase } from './helpers.js';
+import {
+  createOffer,
+  createTestApp,
+  FakeClock,
+  resetDatabase,
+} from './helpers.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -62,6 +67,117 @@ describe('API', () => {
       expect(await prisma.game.count()).toBe(2);
       expect(await prisma.offer.count()).toBe(40);
       expect(await prisma.offer.count({ where: { stock: 999 } })).toBe(40);
+    });
+  });
+
+  describe('offer catalog', () => {
+    beforeEach(async () => {
+      const now = clock.now().getTime();
+      await createOffer(prisma, clock, {
+        game: 'Alpha',
+        name: 'Dragon Skin',
+        category: 'skin',
+        opensAt: new Date(now - DAY),
+        stock: 10,
+        sold: 3,
+        reserved: 2,
+      });
+      await createOffer(prisma, clock, {
+        game: 'Alpha',
+        name: 'Gem Pouch',
+        category: 'currency_pack',
+        opensAt: new Date(now - 60_000),
+        stock: 5,
+        sold: 3,
+        reserved: 2,
+      });
+      await createOffer(prisma, clock, {
+        game: 'Beta',
+        name: 'Dragon Bundle',
+        category: 'bundle',
+        opensAt: new Date(now + 3 * DAY),
+      });
+    });
+
+    const names = async (query: Record<string, string> = {}) => {
+      const response = await http().get('/api/offers').query(query);
+      expect(response.status).toBe(200);
+      return response.body.offers.map((offer: { name: string }) => offer.name);
+    };
+
+    it('lists drops by opening time with what is still available', async () => {
+      const response = await http().get('/api/offers');
+
+      expect(response.body.serverTime).toBe(clock.now().toISOString());
+      expect(response.body.offers[0]).toEqual({
+        id: expect.any(Number),
+        name: 'Dragon Skin',
+        game: { id: expect.any(Number), name: 'Alpha' },
+        category: 'skin',
+        priceCents: 500,
+        opensAt: new Date(clock.now().getTime() - DAY).toISOString(),
+        stock: 10,
+        available: 5,
+      });
+      expect(await names()).toEqual([
+        'Dragon Skin',
+        'Gem Pouch',
+        'Dragon Bundle',
+      ]);
+    });
+
+    it('searches by name and combines the game, category and date filters', async () => {
+      const today = clock.now();
+      const tomorrow = new Date(today.getTime() + DAY);
+      const { id: alpha } = await prisma.game.findUniqueOrThrow({
+        where: { name: 'Alpha' },
+      });
+
+      expect(await names({ q: 'dRaGoN' })).toEqual([
+        'Dragon Skin',
+        'Dragon Bundle',
+      ]);
+      expect(await names({ gameId: String(alpha) })).toEqual([
+        'Dragon Skin',
+        'Gem Pouch',
+      ]);
+      expect(await names({ category: 'bundle' })).toEqual(['Dragon Bundle']);
+      expect(await names({ opensFrom: tomorrow.toISOString() })).toEqual([
+        'Dragon Bundle',
+      ]);
+      expect(await names({ opensTo: today.toISOString() })).toEqual([
+        'Dragon Skin',
+        'Gem Pouch',
+      ]);
+      expect(await names({ q: 'dragon', gameId: String(alpha) })).toEqual([
+        'Dragon Skin',
+      ]);
+    });
+
+    it('shows only drops that are open and not sold out when liveOnly is set', async () => {
+      expect(await names({ liveOnly: 'true' })).toEqual(['Dragon Skin']);
+      expect(await names({ liveOnly: 'false' })).toHaveLength(3);
+    });
+
+    it('rejects filters it does not understand', async () => {
+      for (const query of [
+        { category: 'weapon' },
+        { opensFrom: 'yesterday' },
+        { gameId: 'alpha' },
+        { liveOnly: 'maybe' },
+      ]) {
+        const response = await http().get('/api/offers').query(query);
+        expect(response.status, JSON.stringify(query)).toBe(400);
+      }
+    });
+
+    it('lists the games for the filter', async () => {
+      const response = await http().get('/api/games');
+
+      expect(response.body).toEqual([
+        { id: expect.any(Number), name: 'Alpha' },
+        { id: expect.any(Number), name: 'Beta' },
+      ]);
     });
   });
 
