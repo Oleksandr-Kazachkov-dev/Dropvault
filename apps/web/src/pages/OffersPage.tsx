@@ -13,7 +13,7 @@ import { usePolling } from '../use-polling.ts';
 const POLL_MS = 3000;
 
 export function OffersPage() {
-  const { player } = useAuth();
+  const { player, isLoading } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const query = toOfferQuery(params);
@@ -35,7 +35,9 @@ export function OffersPage() {
         const next = encodeURIComponent(`/${window.location.search}`);
         void navigate(`/login?next=${next}`);
       };
-      if (!player) return logIn();
+      // `player` is also null while the session is still being checked. Let the
+      // server decide then: it answers 401 to a guest, handled below.
+      if (!player && !isLoading) return logIn();
       try {
         const { reservation } = await api.reserve(offerId, quantity);
         void navigate(`/reservations/${reservation.id}`);
@@ -47,7 +49,7 @@ export function OffersPage() {
         throw failure;
       }
     },
-    [player, navigate, refresh],
+    [player, isLoading, navigate, refresh],
   );
 
   const offers = data?.offers ?? [];
