@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, type Player } from './api.ts';
+import { api, ApiError, type Player } from './api.ts';
 import { AuthContext, type Auth } from './auth-context.ts';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -22,7 +22,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setPlayer(await api.login(username, password));
       },
       logout: async () => {
-        await api.logout();
+        try {
+          await api.logout();
+        } catch (failure) {
+          // A session that has already ended is what logging out asked for.
+          // Anything else leaves the cookie valid, so stay logged in.
+          const isAlreadyOut =
+            failure instanceof ApiError && failure.status === 401;
+          if (!isAlreadyOut) throw failure;
+        }
         setPlayer(null);
       },
     }),
