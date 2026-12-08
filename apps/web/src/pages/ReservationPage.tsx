@@ -4,7 +4,11 @@ import { api } from '../api.ts';
 import { Countdown } from '../components/Countdown.tsx';
 import { formatDateTime, formatPrice } from '../format.ts';
 import { useNow } from '../time.ts';
-import { useReservation, type LoadedReservation } from '../use-reservation.ts';
+import {
+  isHoldOver,
+  useReservation,
+  type LoadedReservation,
+} from '../use-reservation.ts';
 import { NotFoundPage } from './NotFoundPage.tsx';
 
 export function ReservationPage() {
@@ -23,22 +27,20 @@ export function ReservationPage() {
 }
 
 function Hold({
-  details: { reservation, offer, order, offset },
+  details,
   onRefresh,
 }: {
   details: LoadedReservation;
   onRefresh: () => void;
 }) {
+  const { reservation, offer, order, offset } = details;
   const [message, setMessage] = useState<string>();
   const [isLeaving, setIsLeaving] = useState(false);
-  const now = useNow() + offset;
+  const now = useNow();
 
   const isPaid = order?.status === 'paid';
   const isRefund = order?.status === 'refund_required';
-  const isExpired =
-    !isPaid &&
-    (reservation.status === 'expired' ||
-      Date.parse(reservation.expiresAt) <= now);
+  const isExpired = !isPaid && isHoldOver(details, now);
   const isOpen = !isPaid && !isRefund && !isExpired;
   const total = formatPrice(offer.priceCents * reservation.quantity);
 

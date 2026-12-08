@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { useReservation, type LoadedReservation } from '../use-reservation.ts';
+import { useNow } from '../time.ts';
+import {
+  isHoldOver,
+  useReservation,
+  type LoadedReservation,
+} from '../use-reservation.ts';
 import { NotFoundPage } from './NotFoundPage.tsx';
 
 const GIVE_UP_MS = 60_000;
@@ -25,15 +30,23 @@ export function CheckoutReturnPage() {
     [isTakingLong],
   );
   const { data, error, isMissing } = useReservation(id, 1500, isDone);
+  const now = useNow();
 
   if (!id || isMissing) return <NotFoundPage />;
 
   const status = data?.order?.status;
+  // Polling stops at a final answer, so the end of the hold is read off the clock.
+  const isOver = data !== undefined && isHoldOver(data, now);
   const [title, text] =
     status === 'paid'
       ? ['Paid', 'The payment is confirmed. It is yours.']
       : status === 'failed'
-        ? ['Payment failed', 'Your units are still held until the timer ends.']
+        ? [
+            'Payment failed',
+            isOver
+              ? 'The hold has ended, so the units went back to the drop.'
+              : 'Your units are still held until the timer ends.',
+          ]
         : status === 'refund_required'
           ? ['Too late', 'The hold had ended, so the payment will be refunded.']
           : data && !data.order

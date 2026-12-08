@@ -5,6 +5,14 @@ import { usePolling } from './use-polling.ts';
 
 export type LoadedReservation = ReservationDetails & { offset: number };
 
+/** Whether the window is over, judged by the server's clock. */
+export const isHoldOver = (
+  { reservation, offset }: LoadedReservation,
+  now: number,
+): boolean =>
+  reservation.status === 'expired' ||
+  Date.parse(reservation.expiresAt) <= now + offset;
+
 /** One of the player's own reservations, kept up to date. */
 export function useReservation(
   id: string,
