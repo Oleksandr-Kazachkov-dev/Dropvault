@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api } from '../api.ts';
 import { Countdown } from '../components/Countdown.tsx';
@@ -41,6 +41,16 @@ function Hold({
   const [message, setMessage] = useState<string>();
   const [isLeaving, setIsLeaving] = useState(false);
   const now = useNow();
+
+  // Back from the payment page can restore this page from memory, with Pay
+  // still disabled from the moment it left.
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setIsLeaving(false);
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
 
   const isPaid = order?.status === 'paid';
   const isRefund = order?.status === 'refund_required';
