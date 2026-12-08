@@ -1,7 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
-  IsDate,
   IsIn,
   IsInt,
   IsOptional,
@@ -12,11 +11,13 @@ import {
 } from 'class-validator';
 import { MAX_ID } from '../../common/parse-id.pipe.js';
 import { CATEGORIES, type Category } from '../../common/statuses.js';
+import { HasNoNul, IsStorableDate } from '../../common/storable.js';
 
 export class ListOffersQuery {
   @IsOptional()
   @IsString()
   @MaxLength(100)
+  @HasNoNul()
   q?: string;
 
   @IsOptional()
@@ -33,12 +34,12 @@ export class ListOffersQuery {
   /** Opening date range, inclusive. */
   @IsOptional()
   @Type(() => Date)
-  @IsDate()
+  @IsStorableDate()
   opensFrom?: Date;
 
   @IsOptional()
   @Type(() => Date)
-  @IsDate()
+  @IsStorableDate()
   opensTo?: Date;
 
   /** Only drops that are open and still have units. */

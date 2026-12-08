@@ -1,6 +1,5 @@
 import { Transform, Type } from 'class-transformer';
 import {
-  IsDate,
   IsIn,
   IsInt,
   IsOptional,
@@ -11,6 +10,7 @@ import {
 } from 'class-validator';
 import { MAX_ID } from '../../common/parse-id.pipe.js';
 import { CATEGORIES, type Category } from '../../common/statuses.js';
+import { HasNoNul, IsStorableDate } from '../../common/storable.js';
 
 export class CreateOfferDto {
   @IsInt()
@@ -23,6 +23,7 @@ export class CreateOfferDto {
   )
   @IsString()
   @Length(1, 120)
+  @HasNoNul()
   name!: string;
 
   @IsIn(CATEGORIES)
@@ -39,7 +40,7 @@ export class CreateOfferDto {
   stock!: number;
 
   @Type(() => Date)
-  @IsDate()
+  @IsStorableDate()
   opensAt!: Date;
 
   @IsOptional()

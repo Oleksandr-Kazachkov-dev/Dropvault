@@ -47,6 +47,53 @@ describe('API', () => {
     expect(response.body).toEqual({ ok: true });
   });
 
+  it('answers 400, not 500, to text and dates the database cannot store', async () => {
+    const [admin] = await createPlayers(prisma, clock, 1, 'admin');
+    await prisma.player.update({
+      where: { id: admin.id },
+      data: { isAdmin: true },
+    });
+    const { id: gameId } = await prisma.game.create({ data: { name: 'Alpha' } });
+    const nul = 'a\u0000b';
+    const ancient = '-271821-04-20T00:00:00Z';
+    const create = (changes: object) =>
+      http()
+        .post('/api/admin/offers')
+        .set('Cookie', admin.cookie)
+        .send({
+          gameId,
+          name: 'Crate',
+          category: 'bundle',
+          priceCents: 100,
+          stock: 1,
+          opensAt: clock.now().toISOString(),
+          ...changes,
+        });
+
+    const answers = {
+      search: await http().get('/api/offers').query({ q: nul }),
+      opensFrom: await http().get('/api/offers').query({ opensFrom: ancient }),
+      opensTo: await http().get('/api/offers').query({ opensTo: ancient }),
+      username: await http()
+        .post('/api/auth/login')
+        .send({ username: nul, password: 'x' }),
+      dropName: await create({ name: nul }),
+      dropDate: await create({ opensAt: ancient }),
+    };
+
+    const statuses = Object.fromEntries(
+      Object.entries(answers).map(([input, { status }]) => [input, status]),
+    );
+    expect(statuses).toEqual({
+      search: 400,
+      opensFrom: 400,
+      opensTo: 400,
+      username: 400,
+      dropName: 400,
+      dropDate: 400,
+    });
+  });
+
   describe('seed', () => {
     it('creates 3 players, 2 games and 40 offers, and leaves a filled shop alone', async () => {
       await seedDatabase(prisma, clock.now());
