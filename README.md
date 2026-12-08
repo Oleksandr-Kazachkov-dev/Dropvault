@@ -90,6 +90,9 @@ npm run dev     # web on http://localhost:5173, API on 4000, payments on 4100
 `npm test` runs unit and end-to-end tests; `npm run lint`, `npm run typecheck` and
 `npm run build` cover the rest.
 
+All settings are listed in `.env.example`. Only Docker Compose reads a `.env` file;
+for `npm run dev` set variables in the shell.
+
 ```
 apps/api            NestJS, Prisma, raw SQL for inventory
 apps/payment-mock   fake payment provider with signed webhooks

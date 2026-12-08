@@ -110,7 +110,9 @@ wrote a plan, a separate review agent that had not seen the conversation checked
 it, and it was approved before any code. Implementation went task by task, tests
 first, one commit per task. `CLAUDE.md` records the rules that must not break:
 one writer of stock, an injected clock, a fixed lock order, confirmation only by
-webhook. The UI was checked by scripts driving a headless browser.
+webhook. My global Claude Code rules (test first, verify by running it, change only
+what the task needs) steered the build too. The UI was checked by scripts driving a
+headless browser.
 
 **Where Claude was wrong.** Claude's plan fixed a lock order (reservations, then
 offers, then orders) to prevent deadlocks, and then designed `expireDue` as a
