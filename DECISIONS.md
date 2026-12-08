@@ -120,8 +120,16 @@ not define the order in which such CTEs run, so the sweeper could lock the order
 before the offer while the webhook locked them the other way round: a deadlock in
 exactly the late-payment race. The planned tests ran expiry step by step and would
 not have seen it. The review agent caught it before any code was written. The fix:
-`expireDue` does not touch orders at all (an expired order is derived when read),
-and a test races the sweep against the webhook ten times.
+`expireDue` does not touch orders at all (an expired order is derived when read).
+
+**One that got through, caught by an audit I asked for.** Claude's test for that
+race started a payment and a sweep together ten times and accepted either result,
+and this file cited it as the guard, although `CLAUDE.md` says a lock test must be
+seen to fail without the lock. Before submitting I asked for an audit that was not
+to assume anything works because the code exists. The audit (also Claude) removed
+`FOR UPDATE` from `expireDue` and all 38 tests stayed green; in 100 attempts the
+sweeper won every time, so "the payment wins" had never run. The tests now hold one
+side on the row while the other arrives, in both orders, and fail without the lock.
 
 **A smaller one, caught by running it.** The "live only" checkbox did not tick:
 the router applied the URL change as a React transition, so React reset the

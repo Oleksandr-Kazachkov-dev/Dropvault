@@ -91,16 +91,37 @@ describe('Expiry and duplicate webhook', () => {
     expect(await counters(offer.id)).toEqual({ reserved: 3, sold: 0 });
   });
 
-  it('returns the units only once, however often expiry runs', async () => {
+  /**
+   * Resolves once `count` statements are waiting for a row lock. It lets a test
+   * put two transactions on the same row in a chosen order, without sleeping.
+   */
+  async function untilBlocked(count: number) {
+    for (let attempt = 0; attempt < 2000; attempt++) {
+      const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      if (waiting >= count) return;
+    }
+    throw new Error(`expected ${count} statements to wait for a lock`);
+  }
+
+  it('returns the units only once, even when two sweeps meet', async () => {
+    const inventory = app.get(InventoryService);
     const offer = await createOffer(prisma, clock, { stock: 5 });
     await reserve(alice, offer.id, 2);
     await reserve(bob, offer.id, 1);
     clock.advance(TTL);
+    let second!: Promise<number>;
 
-    await Promise.all([sweep(), reserve(bob, offer.id, 1)]);
-    await sweep();
+    await prisma.$transaction(async (tx) => {
+      expect(await inventory.expireDue(tx, clock.now())).toBe(3);
+      second = inventory.expireDue(prisma, clock.now());
+      await untilBlocked(1);
+    });
 
-    expect(await counters(offer.id)).toEqual({ reserved: 1, sold: 0 });
+    expect(await second).toBe(0);
+    expect(await sweep()).toBe(0);
+    expect(await counters(offer.id)).toEqual({ reserved: 0, sold: 0 });
   });
 
   /** Reserves and starts checkout; returns the order awaiting payment. */
@@ -203,38 +224,52 @@ describe('Expiry and duplicate webhook', () => {
     expect(await counters(offer.id)).toEqual({ reserved: 0, sold: 0 });
   });
 
-  it('settles a last-second payment racing the sweeper one way or the other', async () => {
+  // A payment in the last millisecond, and a sweeper whose clock is just past
+  // the window. Whoever reaches the hold first wins; both orders are forced.
+  it('confirms a payment that reaches the hold before the sweeper', async () => {
     const inventory = app.get(InventoryService);
-    const outcomes: string[] = [];
+    const offer = await createOffer(prisma, clock, { stock: 1 });
+    const order = await checkedOut(alice, offer.id, 1);
+    clock.advance(TTL - 1);
+    const justAfter = new Date(clock.now().getTime() + 2);
+    let payment!: Promise<{ status: number }>;
+    let sweeping!: Promise<number>;
 
-    for (let attempt = 0; attempt < 10; attempt++) {
-      clock.reset();
-      const offer = await createOffer(prisma, clock, { stock: 1 });
-      const order = await checkedOut(alice, offer.id, 1);
-      clock.advance(TTL - 1);
-      const justAfter = new Date(clock.now().getTime() + 2);
+    await prisma.$transaction(async (tx) => {
+      // Holding the order row stops the webhook after it has taken the hold,
+      // so the sweeper meets a payment that is half done.
+      await tx.$executeRaw`
+        SELECT 1 FROM orders WHERE id = ${order.id}::uuid FOR UPDATE`;
+      payment = deliver(paymentSucceeded(order)).then((response) => response);
+      await untilBlocked(1);
+      sweeping = inventory.expireDue(prisma, justAfter);
+      await untilBlocked(2);
+    });
 
-      const [response] = await Promise.all([
-        deliver(paymentSucceeded(order, `evt_race_${attempt}`)),
-        inventory.expireDue(prisma, justAfter),
-      ]);
+    expect((await payment).status).toBe(200);
+    expect(await sweeping).toBe(0);
+    expect(await orderStatus(order.id)).toBe('paid');
+    expect(await holdStatus(order.reservationId)).toBe('converted');
+    expect(await counters(offer.id)).toEqual({ reserved: 0, sold: 1 });
+  });
 
-      expect(response.status).toBe(200);
-      const { reserved, sold } = await counters(offer.id);
-      outcomes.push(
-        [
-          await holdStatus(order.reservationId),
-          await orderStatus(order.id),
-          reserved,
-          sold,
-        ].join(' '),
-      );
-    }
+  it('refunds a payment that finds the sweeper already on the hold', async () => {
+    const inventory = app.get(InventoryService);
+    const offer = await createOffer(prisma, clock, { stock: 1 });
+    const order = await checkedOut(alice, offer.id, 1);
+    clock.advance(TTL - 1);
+    const justAfter = new Date(clock.now().getTime() + 2);
+    let payment!: Promise<{ status: number }>;
 
-    for (const outcome of outcomes) {
-      expect(['converted paid 0 1', 'expired refund_required 0 0']).toContain(
-        outcome,
-      );
-    }
+    await prisma.$transaction(async (tx) => {
+      expect(await inventory.expireDue(tx, justAfter)).toBe(1);
+      payment = deliver(paymentSucceeded(order)).then((response) => response);
+      await untilBlocked(1);
+    });
+
+    expect((await payment).status).toBe(200);
+    expect(await orderStatus(order.id)).toBe('refund_required');
+    expect(await holdStatus(order.reservationId)).toBe('expired');
+    expect(await counters(offer.id)).toEqual({ reserved: 0, sold: 0 });
   });
 });
