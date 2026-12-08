@@ -436,3 +436,9 @@ ASk me and fix found issues
 | What should DECISIONS.md say about how a Claude mistake was caught? | `Add the audit one (Recommended)` |
 | Add a sentence about your global Claude Code rules? | `Yes, add it` |
 | Paste the GitHub repository URL if it exists | `Not created yet` |
+
+## 8. Adversarial review
+
+~~~~
+Запусти адверсіальне ревʼю
+~~~~
