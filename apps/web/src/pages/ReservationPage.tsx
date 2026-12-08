@@ -23,14 +23,18 @@ export function ReservationPage() {
       </p>
     );
   }
-  return <Hold key={id} details={data} onRefresh={refresh} />;
+  return (
+    <Hold key={id} details={data} refreshError={error} onRefresh={refresh} />
+  );
 }
 
 function Hold({
   details,
+  refreshError,
   onRefresh,
 }: {
   details: LoadedReservation;
+  refreshError?: Error;
   onRefresh: () => void;
 }) {
   const { reservation, offer, order, offset } = details;
@@ -91,6 +95,12 @@ function Hold({
       {message && (
         <p className="error" role="alert">
           {message}
+        </p>
+      )}
+      {/* The page keeps the last good answer, so say that it may be stale. */}
+      {refreshError && (
+        <p className="error" role="alert">
+          Could not refresh: {refreshError.message}
         </p>
       )}
       <div className="actions">
