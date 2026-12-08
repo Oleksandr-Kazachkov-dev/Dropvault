@@ -16,7 +16,8 @@ const port = Number(process.env.PORT ?? 4100);
 const publicUrl = process.env.PUBLIC_URL ?? `http://localhost:${port}`;
 const webhookUrl =
   process.env.WEBHOOK_URL ?? 'http://localhost:4000/api/webhooks/payment';
-const secret = process.env.WEBHOOK_SECRET ?? 'dev-webhook-secret';
+// Same rule as the store: an empty value falls back, it is not an empty key.
+const secret = process.env.WEBHOOK_SECRET || 'dev-webhook-secret';
 
 const RETRY_DELAYS_MS = [500, 1000, 2000, 4000];
 

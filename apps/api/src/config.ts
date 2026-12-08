@@ -21,5 +21,6 @@ export const config = {
   paymentProviderUrl:
     process.env.PAYMENT_PROVIDER_URL ?? 'http://localhost:4100',
   webPublicUrl: process.env.WEB_PUBLIC_URL ?? 'http://localhost:5173',
-  webhookSecret: process.env.WEBHOOK_SECRET ?? 'dev-webhook-secret',
+  // `||`, not `??`: an empty value must never become an empty signing key.
+  webhookSecret: process.env.WEBHOOK_SECRET || 'dev-webhook-secret',
 };
