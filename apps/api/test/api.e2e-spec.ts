@@ -209,6 +209,35 @@ describe('API', () => {
       ]);
     });
 
+    it('searches for % and _ as the characters themselves', async () => {
+      const opensAt = new Date(clock.now().getTime() - 1000);
+      await createOffer(prisma, clock, {
+        game: 'Alpha',
+        name: 'Gem 100% Pack',
+        opensAt,
+      });
+      await createOffer(prisma, clock, {
+        game: 'Alpha',
+        name: 'Gem_Pack',
+        opensAt,
+      });
+
+      expect(await names({ q: '%' })).toEqual(['Gem 100% Pack']);
+      expect(await names({ q: 'Gem_' })).toEqual(['Gem_Pack']);
+      expect(await names({ q: '\\' })).toEqual([]);
+    });
+
+    it('takes a date without a time as the whole day', async () => {
+      const day = clock.now().toISOString().slice(0, 10);
+
+      expect(await names({ opensFrom: day, opensTo: day })).toEqual([
+        'Gem Pouch',
+      ]);
+      expect(await names({ opensTo: `${day}T11:00:00Z` })).toEqual([
+        'Dragon Skin',
+      ]);
+    });
+
     it('shows only drops that are open and not sold out when liveOnly is set', async () => {
       expect(await names({ liveOnly: 'true' })).toEqual(['Dragon Skin']);
       expect(await names({ liveOnly: 'false' })).toHaveLength(3);
@@ -491,6 +520,32 @@ describe('API', () => {
 
       expect(otherType.body).toEqual({ received: true, ignored: true });
       expect(noOrder.body).toEqual({ received: true, ignored: true });
+    });
+
+    it('answers 400, not 500, to a signed event the database cannot store', async () => {
+      const id = await reserve(alice);
+      await checkout(alice, id);
+      const order = await orderOf(id);
+      const event = (changes: object, eventId = 'evt_1') => ({
+        id: eventId,
+        type: 'payment.failed',
+        data: { orderId: order.id, amountCents: order.amountCents },
+        ...changes,
+      });
+
+      const statuses = {
+        nulInId: (await webhook(event({}, 'evt_\u0000x'))).status,
+        nulElsewhere: (await webhook(event({ note: 'a\u0000b' }))).status,
+        idTooLong: (await webhook(event({}, `evt_${'e'.repeat(256)}`))).status,
+      };
+
+      expect(statuses).toEqual({
+        nulInId: 400,
+        nulElsewhere: 400,
+        idTooLong: 400,
+      });
+      expect(await prisma.webhookEvent.count()).toBe(0);
+      expect((await orderOf(id)).status).toBe('pending');
     });
 
     it('shows players their own purchases only, newest first', async () => {

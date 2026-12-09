@@ -68,7 +68,7 @@ They use their own database, `dropvault_test`. The two required proofs:
 |---------|-------|
 | `POST /api/auth/login` | `{username, password}`, sets a session cookie |
 | `POST /api/auth/logout`, `GET /api/auth/me` | |
-| `GET /api/offers` | `q`, `gameId`, `category`, `opensFrom`, `opensTo`, `liveOnly` |
+| `GET /api/offers` | `q`, `gameId`, `category`, `opensFrom`, `opensTo` (a date alone, `2026-06-01`, is that whole UTC day), `liveOnly` |
 | `GET /api/games` | |
 | `POST /api/offers/:id/reservations` | `{quantity: 1..3}`; 409 `NOT_OPEN`, `SOLD_OUT`, `LIMIT_EXCEEDED` |
 | `GET /api/reservations/:id` | own reservations only |

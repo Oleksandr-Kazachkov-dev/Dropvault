@@ -21,6 +21,9 @@ import {
   type WebhookReceipt,
 } from './webhooks.service.js';
 
+/** The id is a primary key; an index entry cannot be arbitrarily large. */
+const MAX_EVENT_ID_LENGTH = 255;
+
 @Controller('webhooks')
 export class WebhooksController {
   constructor(
@@ -47,6 +50,10 @@ export class WebhooksController {
     ) {
       throw new UnauthorizedException('Invalid webhook signature');
     }
+    // The whole event is stored as JSON, and PostgreSQL cannot hold a NUL.
+    if (request.rawBody.includes('\\u0000')) {
+      throw new BadRequestException('Malformed payment event');
+    }
 
     const event = parseEvent(request.body);
     if (!event) return { received: true, ignored: true };
@@ -59,7 +66,12 @@ function parseEvent(body: unknown): PaymentEvent | null {
   const { id, type, data } = (body ?? {}) as Partial<
     Record<keyof PaymentEvent, unknown>
   >;
-  if (typeof id !== 'string' || !id || typeof type !== 'string') {
+  if (
+    typeof id !== 'string' ||
+    !id ||
+    id.length > MAX_EVENT_ID_LENGTH ||
+    typeof type !== 'string'
+  ) {
     throw new BadRequestException('Malformed payment event');
   }
   if (!PAYMENT_EVENT_TYPES.includes(type as PaymentEvent['type'])) return null;

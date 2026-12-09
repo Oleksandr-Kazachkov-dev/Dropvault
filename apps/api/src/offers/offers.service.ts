@@ -23,6 +23,9 @@ export interface OfferView {
   maxPerPlayer: number | null;
 }
 
+/** LIKE reads % and _ as wildcards; a search for them means the characters. */
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&');
+
 export interface OfferList {
   /** Countdowns are computed against this, not the browser clock. */
   serverTime: Date;
@@ -41,7 +44,7 @@ export class OffersService {
     const rows = await this.prisma.offer.findMany({
       where: {
         name: query.q
-          ? { contains: query.q, mode: 'insensitive' }
+          ? { contains: escapeLike(query.q), mode: 'insensitive' }
           : undefined,
         gameId: query.gameId,
         category: query.category,
