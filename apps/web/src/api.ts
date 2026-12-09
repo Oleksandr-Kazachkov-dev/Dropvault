@@ -82,6 +82,9 @@ export interface NewDrop {
   maxPerPlayer: number | null;
 }
 
+/** Dispatched on `window` when a request finds that the session has ended. */
+export const SESSION_ENDED = 'dropvault:session-ended';
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
@@ -99,6 +102,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: init.body ? { 'content-type': 'application/json' } : undefined,
   });
   if (!response.ok) {
+    // Any other 401 means the session is gone (ended, or the server was reset).
+    if (response.status === 401 && path !== '/auth/login') {
+      window.dispatchEvent(new Event(SESSION_ENDED));
+    }
     const body = (await response.json().catch(() => ({}))) as {
       message?: string | string[];
       code?: string;

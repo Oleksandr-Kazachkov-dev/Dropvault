@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, ApiError, type Player } from './api.ts';
+import { api, ApiError, SESSION_ENDED, type Player } from './api.ts';
 import { AuthContext, type Auth } from './auth-context.ts';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -12,6 +12,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(setPlayer)
       .catch(() => setPlayer(null))
       .finally(() => setIsLoading(false));
+  }, []);
+
+  // The session can end behind our back: it expires, or the server is reset.
+  useEffect(() => {
+    const forget = () => setPlayer(null);
+    window.addEventListener(SESSION_ENDED, forget);
+    return () => window.removeEventListener(SESSION_ENDED, forget);
   }, []);
 
   const auth = useMemo<Auth>(
