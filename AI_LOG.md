@@ -442,3 +442,9 @@ ASk me and fix found issues
 ~~~~
 Запусти адверсіальне ревʼю
 ~~~~
+
+## 9. Fixing the adversarial review
+
+~~~~
+Пофікси
+~~~~
