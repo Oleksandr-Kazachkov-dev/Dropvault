@@ -1,5 +1,15 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import {
+  INestApplication,
+  ValidationPipe,
+  type NestApplicationOptions,
+} from '@nestjs/common';
 import cookieParser from 'cookie-parser';
+
+/**
+ * Creation options for the server and the tests alike. `rawBody`: the payment
+ * webhook verifies its signature over the exact bytes sent.
+ */
+export const APP_OPTIONS: NestApplicationOptions = { rawBody: true };
 
 /** Everything the server and the tests must configure the same way. */
 export function configureApp(app: INestApplication): void {
