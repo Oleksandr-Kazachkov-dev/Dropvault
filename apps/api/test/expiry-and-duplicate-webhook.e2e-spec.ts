@@ -162,6 +162,19 @@ describe('Expiry and duplicate webhook', () => {
   const orderStatus = async (id: string) =>
     (await prisma.order.findUniqueOrThrow({ where: { id } })).status;
 
+  const paymentFailed = (
+    order: { id: string; amountCents: number },
+    eventId = 'evt_failed',
+  ) => ({ ...paymentSucceeded(order, eventId), type: 'payment.failed' });
+
+  /** What the player sees for their newest purchase. */
+  const purchaseStatus = async (player: TestPlayer) =>
+    (
+      await request(app.getHttpServer())
+        .get('/api/me/purchases')
+        .set('Cookie', player.cookie)
+    ).body[0].status;
+
   it('creates one order when the same webhook is delivered twice', async () => {
     const offer = await createOffer(prisma, clock, { stock: 5 });
     const order = await checkedOut(alice, offer.id, 2);
@@ -196,6 +209,29 @@ describe('Expiry and duplicate webhook', () => {
     expect(await counters(offer.id)).toEqual({ reserved: 0, sold: 2 });
   });
 
+  it('keeps a paid purchase paid after its hold window has passed', async () => {
+    const offer = await createOffer(prisma, clock, { stock: 2 });
+    const order = await checkedOut(alice, offer.id, 1);
+    await deliver(paymentSucceeded(order));
+
+    clock.advance(TTL * 2);
+
+    expect(await purchaseStatus(alice)).toBe('paid');
+  });
+
+  it('lets a failed payment be paid by a later success, without a new checkout', async () => {
+    const offer = await createOffer(prisma, clock, { stock: 2 });
+    const order = await checkedOut(alice, offer.id, 1);
+
+    await deliver(paymentFailed(order));
+    expect(await orderStatus(order.id)).toBe('failed');
+    await deliver(paymentSucceeded(order, 'evt_paid'));
+
+    expect(await orderStatus(order.id)).toBe('paid');
+    expect(await holdStatus(order.reservationId)).toBe('converted');
+    expect(await counters(offer.id)).toEqual({ reserved: 0, sold: 1 });
+  });
+
   it('refunds a success that arrives after the units were sold to someone else', async () => {
     const offer = await createOffer(prisma, clock, { stock: 2 });
     const late = await checkedOut(alice, offer.id, 2);
@@ -220,6 +256,7 @@ describe('Expiry and duplicate webhook', () => {
     await deliver(paymentSucceeded(late));
 
     expect(await orderStatus(late.id)).toBe('refund_required');
+    expect(await purchaseStatus(alice)).toBe('refund_required');
     expect(await holdStatus(late.reservationId)).toBe('expired');
     expect(await counters(offer.id)).toEqual({ reserved: 0, sold: 0 });
   });
