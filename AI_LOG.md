@@ -440,11 +440,5 @@ ASk me and fix found issues
 ## 8. Adversarial review
 
 ~~~~
-Запусти адверсіальне ревʼю
-~~~~
-
-## 9. Fixing the adversarial review
-
-~~~~
-Пофікси
+Start adversial review
 ~~~~
