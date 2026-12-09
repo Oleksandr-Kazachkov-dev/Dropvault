@@ -35,7 +35,7 @@ Design choices are in [DECISIONS.md](DECISIONS.md).
 Needs Docker with Compose, and free ports 8080, 4000, 4100 and 55432.
 
 ```bash
-git clone <repository-url> dropvault
+git clone https://github.com/Oleksandr-Kazachkov-dev/Dropvault.git dropvault
 cd dropvault
 docker compose up --build
 ```
