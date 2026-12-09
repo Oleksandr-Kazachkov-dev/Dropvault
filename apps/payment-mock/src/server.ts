@@ -19,7 +19,18 @@ const webhookUrl =
 // Same rule as the store: an empty value falls back, it is not an empty key.
 const secret = process.env.WEBHOOK_SECRET || 'dev-webhook-secret';
 
-const RETRY_DELAYS_MS = [500, 1000, 2000, 4000];
+// Like a real provider: back off, then keep trying for about ten minutes, so a
+// store that is restarting does not lose a payment. Each try is signed afresh.
+const RETRY_DELAYS_MS = [
+  500,
+  1000,
+  2000,
+  4000,
+  8000,
+  16_000,
+  30_000,
+  ...Array<number>(9).fill(60_000),
+];
 
 interface Session {
   orderId: string;
