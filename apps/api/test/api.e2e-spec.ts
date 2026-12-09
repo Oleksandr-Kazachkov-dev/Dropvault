@@ -606,6 +606,18 @@ describe('API', () => {
       expect(me.body).not.toHaveProperty('passwordHash');
     });
 
+    it('takes the login as JSON only, so a form on another site cannot post it', async () => {
+      const form = await http()
+        .post('/api/auth/login')
+        .set('Origin', 'https://other.example')
+        .type('form')
+        .send({ username: 'alice', password: 'alice-pass' });
+
+      expect(form.status).toBe(415);
+      expect(form.headers['set-cookie']).toBeUndefined();
+      expect((await login('alice', 'alice-pass')).status).toBe(200);
+    });
+
     it('rejects a wrong password and an unknown player the same way', async () => {
       const wrongPassword = await login('alice', 'nope');
       const unknownPlayer = await login('mallory', 'nope');

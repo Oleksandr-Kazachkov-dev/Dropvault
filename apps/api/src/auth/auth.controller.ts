@@ -6,9 +6,10 @@ import {
   Post,
   Req,
   Res,
+  UnsupportedMediaTypeException,
   UseGuards,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AuthService, type AuthPlayer } from './auth.service.js';
 import { CurrentPlayer } from './current-player.decorator.js';
 import { LoginDto } from './dto/login.dto.js';
@@ -28,9 +29,16 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   async login(
+    @Req() request: Request,
     @Body() { username, password }: LoginDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthPlayer> {
+    // A form on another site can post urlencoded or text/plain with no
+    // preflight; JSON from another origin cannot. Anything else could log a
+    // visitor in to someone else's account.
+    if (!request.is('application/json')) {
+      throw new UnsupportedMediaTypeException('Send the login as JSON');
+    }
     const { token, player } = await this.auth.login(username, password);
     response.cookie(SESSION_COOKIE, token, {
       ...COOKIE_OPTIONS,
