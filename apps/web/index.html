@@ -5,6 +5,20 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DropVault</title>
+    <!-- Picks the theme before the first paint, so a light page never flashes dark.
+         Same key and rule as src/theme.ts: the saved pick, else the OS setting. -->
+    <script>
+      (function () {
+        var theme;
+        try {
+          theme = localStorage.getItem('dropvault-theme');
+        } catch (e) {}
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,5 +1,12 @@
-/* Direction: a vault's departure board. Dark teal, one amber action colour,
-   squared type for titles, big tabular countdowns. Mobile first. */
+/* Direction: a vault's departure board. Teal, one amber action colour,
+   squared type for titles, big tabular countdowns. Mobile first.
+
+   Two themes, chosen by data-theme on <html> (set before first paint by the
+   script in index.html, switched by ThemeToggle). Dark is the fallback without
+   JavaScript. Pairs are checked for contrast: text 4.5:1, control outlines 3:1.
+   --accent fills buttons; amber is too pale to read as text on a light page,
+   so text and focus rings use --accent-text. --line is for quiet dividers,
+   --edge for the outline of a control. */
 :root {
   color-scheme: dark;
   --bg: #0c1413;
@@ -7,15 +14,42 @@
   --raised: #1c2d2b;
   --disabled: #243835;
   --line: #2f4845;
+  --edge: #7fa39d;
+  --edge-dim: #46625d;
   --text: #eef5f3;
   --muted: #a6bfba;
   --accent: #f7b733;
+  --accent-text: #f7b733;
   --accent-ink: #1b1303;
+  --primary-edge: #ffe08a;
   --live: #6fdc9b;
   --danger: #ff9a87;
+  --glow: #1f3b36;
+  --grid: #ffffff05;
   --display: 'Chakra Petch', sans-serif;
   --body: 'IBM Plex Sans', sans-serif;
   --radius: 4px;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f2f6f5;
+  --surface: #ffffff;
+  --raised: #dfe9e7;
+  --disabled: #e6eeec;
+  --line: #c3d3d0;
+  --edge: #5d7a75;
+  --edge-dim: #9bb1ac;
+  --text: #0f1f1d;
+  --muted: #475f5b;
+  --accent: #f7b733;
+  --accent-text: #8a5a00;
+  --accent-ink: #1b1303;
+  --primary-edge: #6b4700;
+  --live: #0b7a40;
+  --danger: #b42318;
+  --glow: #cfe6e0;
+  --grid: #0f1f1d0a;
 }
 
 * {
@@ -26,8 +60,8 @@ body {
   margin: 0;
   min-height: 100vh;
   background:
-    radial-gradient(60rem 30rem at 85% -10%, #1f3b36 0%, transparent 70%),
-    repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 5rem),
+    radial-gradient(60rem 30rem at 85% -10%, var(--glow) 0%, transparent 70%),
+    repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 5rem),
     var(--bg);
   color: var(--text);
   font: 400 1rem/1.5 var(--body);
@@ -66,12 +100,12 @@ p {
 }
 
 a {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
+  outline: 3px solid var(--accent-text);
+  outline-offset: 3px;
 }
 
 .skip {
@@ -137,7 +171,7 @@ a {
 
 .topbar nav a.active {
   color: var(--text);
-  box-shadow: inset 0 -2px var(--accent);
+  box-shadow: inset 0 -2px var(--accent-text);
 }
 
 .session {
@@ -165,7 +199,7 @@ input,
 select,
 button {
   min-height: 2.75rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
@@ -188,24 +222,72 @@ input[type='checkbox'] {
   accent-color: var(--accent);
 }
 
+/* Every button wears a 2px outline. The amber fill alone is 1.6:1 on a light
+   page, so the outline is what marks the primary button there. */
 button {
   padding: 0 1rem;
+  border-width: 2px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    filter 0.15s;
+}
+
+/* A link that works as a button (the header's Log in) looks like one. */
+a.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 2px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+button:hover:not(:disabled),
+a.button:hover {
+  border-color: var(--accent-text);
+  background: var(--raised);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 button.primary {
-  border-color: var(--accent);
+  border-color: var(--primary-edge);
   background: var(--accent);
   color: var(--accent-ink);
 }
 
+button.primary:hover:not(:disabled) {
+  border-color: var(--primary-edge);
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+
 button:disabled,
 select:disabled {
-  border-color: var(--line);
+  border-color: var(--edge-dim);
   background: var(--disabled);
   color: var(--muted);
   cursor: not-allowed;
+}
+
+button:disabled {
+  border-style: dashed;
+}
+
+.theme-toggle {
+  white-space: nowrap;
 }
 
 label {
@@ -347,7 +429,7 @@ label select {
 }
 
 .opens .countdown {
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 1.75rem;
   font-weight: 700;
 }
@@ -378,7 +460,7 @@ label select {
 }
 
 .timer .countdown {
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: clamp(2.5rem, 14vw, 4rem);
   font-weight: 700;
 }
@@ -459,8 +541,8 @@ thead th {
 }
 
 .badge.is-open {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-text);
+  color: var(--accent-text);
 }
 
 td .badge + a {

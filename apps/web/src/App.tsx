@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router';
 import { useAuth } from './auth-context.ts';
+import { ThemeToggle } from './components/ThemeToggle.tsx';
 
 export function App() {
   const { player, isLoading, logout } = useAuth();
@@ -21,6 +22,7 @@ export function App() {
           {player?.isAdmin && <NavLink to="/admin">Admin</NavLink>}
         </nav>
         <div className="session">
+          <ThemeToggle />
           {!isLoading &&
             (player ? (
               <>
@@ -30,7 +32,9 @@ export function App() {
                 </button>
               </>
             ) : (
-              <Link to="/login">Log in</Link>
+              <Link to="/login" className="button">
+                Log in
+              </Link>
             ))}
         </div>
       </header>
