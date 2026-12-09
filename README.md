@@ -7,6 +7,29 @@ is confirmed only by the payment provider's webhook.
 React + TypeScript, NestJS, PostgreSQL, and a mock payment provider.
 Design choices are in [DECISIONS.md](DECISIONS.md).
 
+| Dark theme | Light theme |
+|---|---|
+| ![The drops page in the dark theme](docs/screenshots/catalog-dark.png) | ![The drops page in the light theme](docs/screenshots/catalog-light.png) |
+
+## What you can do
+
+- **Browse the drops.** Search by name; filter by game, category and opening date;
+  show only live drops. Upcoming drops count down to their opening time, and a drop
+  cannot be reserved before it opens.
+- **Reserve 1-3 units** for 5 minutes (configurable) while a countdown runs. A
+  reservation cannot be extended; when it ends, the units go back to stock.
+- **Pay at a mock provider** (succeed or fail). The purchase is confirmed only by the
+  provider's signed webhook, never by the redirect back to the shop.
+- **My purchases:** offer, quantity, time and status, with a QR receipt for paid
+  orders. A player sees only their own.
+- **Admin page:** create a drop and see the latest orders (see below).
+- **Light and dark theme.** The theme follows the operating system until you pick one
+  with the button in the header; the choice is remembered in the browser.
+
+| Reservation with a countdown | QR receipt | Admin page |
+|---|---|---|
+| ![A reservation with a five minute countdown](docs/screenshots/reservation.png) | ![My purchases with a QR receipt](docs/screenshots/receipt.png) | ![The admin page with the new drop form and the orders](docs/screenshots/admin.png) |
+
 ## Run
 
 Needs Docker with Compose, and free ports 8080, 4000, 4100 and 55432.
@@ -28,6 +51,15 @@ data.
 | `alice` | `alice-pass` | player |
 | `bob` | `bob-pass` | player |
 | `admin` | `admin-pass` | admin (only for the admin page) |
+
+There is no sign-up: the brief asks for seeded players only, so these accounts are
+the only ones.
+
+**Admin page.** Log in as `admin`; an **Admin** link appears in the top bar
+(<http://localhost:8080/admin>). Create a drop with a game, name, category, price,
+stock, opening time and an optional limit per player, and see the latest 200 orders
+with their player and status. The server refuses everyone else: players get 403 and
+visitors 401.
 
 ## Tests
 
@@ -106,6 +138,8 @@ signature check, admin page (create a drop, list orders), and notes on caching.
 
 ## What I cut
 
+- **Registration.** None, as the brief says; the three seeded accounts are the only
+  logins, and there is no password reset.
 - **Refunds.** A late payment is recorded as `refund_required` and shown, but
   nothing calls the provider.
 - **A durable payment mock.** It keeps sessions and unsent webhooks in memory. After
