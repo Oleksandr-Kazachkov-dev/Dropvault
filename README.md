@@ -153,3 +153,4 @@ signature check, admin page (create a drop, list orders), and notes on caching.
 - **Out of scope in the brief:** numbered stock, gifting, full back office, design
   system, scale write-up, real payments and email, cloud deployment, mobile apps,
   multiple languages.
+# Dropvault
