@@ -94,14 +94,17 @@ describe('Expiry and duplicate webhook', () => {
   /**
    * Resolves once `count` statements are waiting for a row lock. It lets a test
    * put two transactions on the same row in a chosen order, without sleeping.
+   * It gives up after a time limit, not a number of tries, so a slow machine
+   * does not turn into a failure.
    */
   async function untilBlocked(count: number) {
-    for (let attempt = 0; attempt < 2000; attempt++) {
+    const deadline = performance.now() + 10_000;
+    do {
       const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`
         SELECT count(*)::int AS waiting FROM pg_stat_activity
         WHERE datname = current_database() AND wait_event_type = 'Lock'`;
       if (waiting >= count) return;
-    }
+    } while (performance.now() < deadline);
     throw new Error(`expected ${count} statements to wait for a lock`);
   }
 
