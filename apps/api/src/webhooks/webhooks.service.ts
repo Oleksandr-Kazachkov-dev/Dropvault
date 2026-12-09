@@ -25,8 +25,9 @@ export interface WebhookReceipt {
  * The only place a purchase gets confirmed.
  *
  * Idempotent twice over: an event id is processed once (primary key on
- * webhook_events), and every state change is conditional on the current state,
- * so a second event for the same order changes nothing.
+ * webhook_events), and every state change is conditional on the current state.
+ * `paid` and `refund_required` are final, so no later event, whatever its id,
+ * can move stock twice. A `failed` order can still be paid.
  */
 @Injectable()
 export class WebhooksService {

@@ -75,8 +75,14 @@ waiting).
 - The event id is the primary key of `webhook_events`, inserted in the same
   transaction as its effects. A redelivery answers `duplicate: true`. If
   processing fails, nothing is recorded and the retry starts clean.
-- Every state change is conditional on the current state, so a *different* event
-  id for the same order changes nothing either.
+- Every state change is conditional on the current state. `paid` and
+  `refund_required` are final, so no later event, whatever its id, can move stock a
+  second time. A `failed` order is not final: it can still be paid (the player
+  pressed Back on the pay page and paid), and a new checkout makes it `pending`
+  again.
+- The mock provider retries a delivery with backoff for about ten minutes, as real
+  providers do, so a payment made while the store restarts still arrives, late if
+  need be (see below).
 - `orders.reservation_id` is unique: one order per reservation.
 - The signature is an HMAC over the raw body with a 5-minute timestamp window, and
   the amount must match the order.
