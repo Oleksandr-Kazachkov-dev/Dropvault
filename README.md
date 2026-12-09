@@ -108,6 +108,9 @@ signature check, admin page (create a drop, list orders), and notes on caching.
 
 - **Refunds.** A late payment is recorded as `refund_required` and shown, but
   nothing calls the provider.
+- **A durable payment mock.** It keeps sessions and unsent webhooks in memory. After
+  a restart a hold that was already checked out cannot be paid, and a webhook it
+  was still retrying (it tries for about ten minutes) is lost.
 - **UI tests.** The repository has API and unit tests only.
 - **Admin** can create drops and see the latest 200 orders; no edit or delete.
 - **Pagination.** The catalogue is about 40 offers and loads in one request.
